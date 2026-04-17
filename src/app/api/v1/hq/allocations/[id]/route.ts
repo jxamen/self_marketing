@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { z, ZodError } from "zod";
 import { getEnv } from "@/lib/env";
 import { requireAuth } from "@/lib/middleware/auth";
-import { OrderService, OrderError } from "@/lib/services/order/order.service";
+import { OrderError } from "@/lib/services/order/order.service";
+import { OrderAllocationService } from "@/lib/services/order/order-allocation.service";
 import { ok, errors, error } from "@/lib/utils/response";
 
 const updateSchema = z.object({
@@ -28,7 +29,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         const body = await req.json();
         const input = updateSchema.parse(body);
 
-        const svc = new OrderService(db);
+        const svc = new OrderAllocationService(db);
         const result = await svc.updateAllocation(Number(id), input);
         return ok(result);
     } catch (e) {
@@ -47,7 +48,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
         if (auth instanceof Response) return auth;
 
         const { id } = await params;
-        const svc = new OrderService(db);
+        const svc = new OrderAllocationService(db);
         const result = await svc.deleteAllocation(Number(id));
         return ok(result);
     } catch (e) {

@@ -1,19 +1,20 @@
 import { eq, and, desc, count, sql, or, like, gte, lte } from "drizzle-orm";
-import { orders, orderFieldValues, orderMediaAllocations } from "@/lib/db/schema/orders";
-import { products, productTypes } from "@/lib/db/schema/products";
-import { productFields, productFieldGroups } from "@/lib/db/schema/products";
-import { productMediaMappings, mediaProductSettings } from "@/lib/db/schema/media";
+import { orders, orderFieldValues } from "@/lib/db/schema/orders";
+import { products, productTypes, productFields, productFieldGroups } from "@/lib/db/schema/products";
 import { users } from "@/lib/db/schema/auth";
 import type { Database } from "@/lib/db";
 import type { CreateOrderInput, UpdateOrderInput, OrderListQuery, CancelOrderInput } from "./order.types";
 import { CreditService } from "@/lib/services/charge/credit.service";
+import { OrderAllocationService } from "./order-allocation.service";
 import { evaluateCondition } from "@/lib/utils/field-condition";
 
 export class OrderService {
     private creditService: CreditService;
+    private allocationService: OrderAllocationService;
 
     constructor(private db: Database) {
         this.creditService = new CreditService(db);
+        this.allocationService = new OrderAllocationService(db);
     }
 
     // ─── 주문 목록 ───
@@ -45,7 +46,6 @@ export class OrderService {
 
         const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-        // 서브쿼리
         const distributorName = sql<string>`(SELECT ${users.name} FROM ${users} WHERE ${users.distributorId} = ${orders.distributorId} AND ${users.role} = 'ds_admin' LIMIT 1)`.as("distributorName");
         const startDate = sql<string>`(SELECT field_value FROM order_field_values WHERE order_id = ${orders.id} AND field_key = 'start_date' LIMIT 1)`.as("startDate");
         const endDate = sql<string>`(SELECT field_value FROM order_field_values WHERE order_id = ${orders.id} AND field_key = 'end_date' LIMIT 1)`.as("endDate");
@@ -163,7 +163,6 @@ export class OrderService {
                 .orderBy(productFields.sortOrder),
         ]);
 
-        // 필드 그룹 조회
         const fieldGroups = await this.db
             .select({
                 id: productFieldGroups.id,
@@ -182,7 +181,6 @@ export class OrderService {
     // ─── 주문 생성 ───
 
     async createOrder(input: CreateOrderInput, createdBy: string) {
-        // 1. 상품 존재 + 활성 확인
         const product = await this.db
             .select()
             .from(products)
@@ -193,7 +191,6 @@ export class OrderService {
             throw new OrderError("PRODUCT_NOT_FOUND", "상품을 찾을 수 없거나 비활성 상태입니다");
         }
 
-        // 2. 수량 범위 검증
         if (input.quantity < product.minQuantity || input.quantity > product.maxQuantity) {
             const unit = product.quantityMode === "total" ? "명" : "건";
             throw new OrderError(
@@ -202,7 +199,6 @@ export class OrderService {
             );
         }
 
-        // 2-1. 일 최소 주문 수량 검증 (daily 모드 + minDailyQuantity > 0)
         if (product.quantityMode !== "total" && product.minDailyQuantity > 0) {
             const dailyQtyRaw = input.fieldValues?.["daily_qty"];
             const dailyQty = dailyQtyRaw ? Number(dailyQtyRaw) : 0;
@@ -214,7 +210,6 @@ export class OrderService {
             }
         }
 
-        // 3. 단가 검증 (최소 판매가 이상)
         if (input.unitPrice < product.minPrice) {
             throw new OrderError(
                 "INVALID_PRICE",
@@ -224,7 +219,6 @@ export class OrderService {
 
         const totalPrice = input.quantity * input.unitPrice;
 
-        // 4. 동적 필드 검증
         const requiredFields = await this.db
             .select()
             .from(productFields)
@@ -238,7 +232,6 @@ export class OrderService {
         const fieldValues = input.fieldValues ?? {};
 
         for (const field of requiredFields) {
-            // 조건부 노출 false 인 필드는 필수 검증 스킵
             if (!evaluateCondition(field.conditionJson, fieldValues)) continue;
             if (field.isRequired === 1 && !fieldValues[field.fieldKey]) {
                 throw new OrderError(
@@ -248,16 +241,14 @@ export class OrderService {
             }
         }
 
-        // 5. 크레딧 차감 (잔액 부족 시 CreditError throw)
         await this.creditService.debitOrder(
             input.clientId,
             "client",
             totalPrice,
-            "pending",       // 임시 — batch에서 orderId로 교체
+            "pending",
             createdBy,
         );
 
-        // 6. 주문 생성
         const now = new Date().toISOString();
         const [order] = await this.db
             .insert(orders)
@@ -279,7 +270,6 @@ export class OrderService {
             })
             .returning();
 
-        // 7. 동적 필드값 저장
         const fieldEntries = Object.entries(fieldValues);
         if (fieldEntries.length > 0) {
             await this.db.insert(orderFieldValues).values(
@@ -338,7 +328,6 @@ export class OrderService {
             .where(eq(orders.id, id))
             .returning();
 
-        // 동적 필드값 업데이트
         if (input.fieldValues) {
             for (const [key, value] of Object.entries(input.fieldValues)) {
                 const existing = await this.db
@@ -420,7 +409,6 @@ export class OrderService {
                 if (!order) { failed.push({ id, reason: "NOT_FOUND" }); continue; }
                 if (order.status !== "pending") { failed.push({ id, reason: `SKIP_${order.status}` }); continue; }
 
-                // start_date 조회 (동적 필드) — 없으면 running
                 const sdRow = await this.db.select({ v: orderFieldValues.fieldValue })
                     .from(orderFieldValues)
                     .where(and(eq(orderFieldValues.orderId, id), eq(orderFieldValues.fieldKey, "start_date"))!)
@@ -448,12 +436,10 @@ export class OrderService {
             throw new OrderError("INVALID_STATUS", `${order.status} 상태의 주문은 변경할 수 없습니다`);
         }
 
-        // 승인 (pending → reserved 또는 running)
         if ((status === "reserved" || status === "running") && order.status !== "pending" && order.status !== "reserved") {
             throw new OrderError("INVALID_STATUS", "검수 대기 또는 예약 상태에서만 변경 가능합니다");
         }
 
-        // 종료 (running → completed)
         if (status === "completed" && order.status !== "running") {
             throw new OrderError("INVALID_STATUS", "진행 중인 주문만 종료 처리 가능합니다");
         }
@@ -470,247 +456,9 @@ export class OrderService {
 
         // running 진입 시 allocation 자동 생성 (이미 있으면 skip)
         if (status === "running" && order.status !== "running") {
-            await this.ensureAllocations(updated.id, updated.productId, updated.quantity);
+            await this.allocationService.ensureAllocations(updated.id, updated.productId, updated.quantity);
         }
 
-        return updated;
-    }
-
-    /**
-     * 주문에 대해 product_media_mappings.weight 기반으로 매체별 allocation 을 생성.
-     * 이미 생성된 경우(order_id 존재) 재실행하지 않음 (멱등성).
-     *
-     * **일수량 기준 할당** (2026-04-16 변경):
-     *   daily         = order_field_values['daily_qty']
-     *   ratio         = orders.fulfillment_ratio (%)
-     *   days          = floor((endDate - startDate) / 1d) + 1
-     *   real_quota    = daily × ratio% × days
-     *   synth_quota   = totalQuantity − real_quota (Phase 3 합성 로그)
-     *   dailyQuantity = floor(daily × ratio% × weight%)       ← 매체별 1일 캡
-     *   allocated     = dailyQuantity × days                  ← 기간 전체 총 할당
-     *
-     * 주문 기간도 allocation 에 스냅샷.
-     */
-    async ensureAllocations(orderId: number, productId: number, totalQuantity: number) {
-        const existing = await this.db
-            .select({ cnt: count() })
-            .from(orderMediaAllocations)
-            .where(eq(orderMediaAllocations.orderId, orderId))
-            .get();
-        if ((existing?.cnt ?? 0) > 0) return;
-
-        const order = await this.db.select({ fulfillmentRatio: orders.fulfillmentRatio })
-            .from(orders).where(eq(orders.id, orderId)).get();
-        const ratio = order?.fulfillmentRatio ?? 100;
-
-        // 동적 필드에서 daily_qty / start_date / end_date 조회
-        const fvRows = await this.db.select({ k: orderFieldValues.fieldKey, v: orderFieldValues.fieldValue })
-            .from(orderFieldValues)
-            .where(eq(orderFieldValues.orderId, orderId));
-        const fv: Record<string, string> = {};
-        for (const r of fvRows) fv[r.k] = r.v;
-
-        const daily = Number(fv.daily_qty ?? "0") || 0;
-        const startDate = fv.start_date ?? null;
-        const endDate = fv.end_date ?? null;
-        let days = 1;
-        if (startDate && endDate) {
-            const s = new Date(startDate);
-            const e = new Date(endDate);
-            const diff = Math.floor((e.getTime() - s.getTime()) / 86400000) + 1;
-            if (Number.isFinite(diff) && diff > 0) days = diff;
-        }
-
-        const dailyReal = Math.floor((daily * ratio) / 100);
-        const realQuota = dailyReal * days;
-        const synthQuota = Math.max(0, totalQuantity - realQuota);
-
-        const product = await this.db.select({ subTypeCode: products.subTypeCode })
-            .from(products).where(eq(products.id, productId)).get();
-        if (!product) return;
-
-        const mappings = await this.db
-            .select({
-                mediaId: productMediaMappings.mediaId,
-                weight: productMediaMappings.weight,
-                unitCost: mediaProductSettings.unitPrice,
-            })
-            .from(productMediaMappings)
-            .leftJoin(
-                mediaProductSettings,
-                and(
-                    eq(mediaProductSettings.mediaId, productMediaMappings.mediaId),
-                    product.subTypeCode
-                        ? eq(mediaProductSettings.subTypeCode, product.subTypeCode)
-                        : sql`1=0`,
-                )!,
-            )
-            .where(and(
-                eq(productMediaMappings.productId, productId),
-                eq(productMediaMappings.isActive, 1),
-            )!);
-
-        // 수량 필드 갱신 (allocation 미생성이어도)
-        await this.db.update(orders)
-            .set({ realQuota, synthQuota, updatedAt: new Date().toISOString() })
-            .where(eq(orders.id, orderId));
-
-        if (mappings.length === 0 || dailyReal === 0) return;
-
-        const weightSum = mappings.reduce((s, m) => s + m.weight, 0);
-        if (weightSum === 0) return;
-
-        // 일 할당을 weight 비율로 배분 + 라운딩 오차 보정 (가장 큰 가중치에 몰아줌)
-        const allocs = mappings.map((m) => ({
-            mediaId: m.mediaId,
-            weight: m.weight,
-            unitCost: m.unitCost ?? 0,
-            dailyQuantity: Math.floor((dailyReal * m.weight) / weightSum),
-        }));
-        const dailyRemainder = dailyReal - allocs.reduce((s, a) => s + a.dailyQuantity, 0);
-        if (dailyRemainder > 0) {
-            const maxIdx = allocs.reduce((mi, a, i, arr) => a.weight > arr[mi].weight ? i : mi, 0);
-            allocs[maxIdx].dailyQuantity += dailyRemainder;
-        }
-
-        const now = new Date().toISOString();
-        await this.db.insert(orderMediaAllocations).values(
-            allocs.map((a) => ({
-                orderId,
-                mediaId: a.mediaId,
-                weight: a.weight,
-                dailyQuantity: a.dailyQuantity,
-                allocatedQuantity: a.dailyQuantity * days,
-                consumedQuantity: 0,
-                unitCost: a.unitCost,
-                startDate,
-                endDate,
-                isActive: 1,
-                createdAt: now,
-                updatedAt: now,
-            })),
-        );
-    }
-
-    // ─── allocation 조회 (주문 상세 내 매체별 진행 상황) ───
-
-    async listAllocationsByOrder(orderId: number) {
-        return this.db.select().from(orderMediaAllocations)
-            .where(eq(orderMediaAllocations.orderId, orderId))
-            .orderBy(desc(orderMediaAllocations.weight));
-    }
-
-    /** 세부 주문서 신규 추가 — 이미 해당 매체에 allocation 이 있으면 에러 */
-    async createAllocation(orderId: number, input: {
-        mediaId: number;
-        weight?: number;
-        dailyQuantity: number;
-        allocatedQuantity?: number;
-        unitCost?: number;
-        startDate?: string | null;
-        endDate?: string | null;
-        isActive?: number;
-    }) {
-        const order = await this.db.select({
-            id: orders.id,
-            productId: orders.productId,
-        }).from(orders).where(eq(orders.id, orderId)).get();
-        if (!order) throw new OrderError("NOT_FOUND", "주문을 찾을 수 없습니다");
-
-        const dup = await this.db.select({ id: orderMediaAllocations.id })
-            .from(orderMediaAllocations)
-            .where(and(eq(orderMediaAllocations.orderId, orderId), eq(orderMediaAllocations.mediaId, input.mediaId))!)
-            .get();
-        if (dup) throw new OrderError("DUPLICATE_MEDIA", "이미 해당 매체의 세부 주문서가 존재합니다");
-
-        // 주문 기간 + unit_cost 기본값 lookup
-        const fvRows = await this.db.select({ k: orderFieldValues.fieldKey, v: orderFieldValues.fieldValue })
-            .from(orderFieldValues).where(eq(orderFieldValues.orderId, orderId));
-        const fv: Record<string, string> = {};
-        for (const r of fvRows) fv[r.k] = r.v;
-        const startDate = input.startDate !== undefined ? input.startDate : (fv.start_date ?? null);
-        const endDate = input.endDate !== undefined ? input.endDate : (fv.end_date ?? null);
-        let days = 1;
-        if (startDate && endDate) {
-            const s = new Date(startDate); const e = new Date(endDate);
-            const d = Math.floor((e.getTime() - s.getTime()) / 86400000) + 1;
-            if (Number.isFinite(d) && d > 0) days = d;
-        }
-
-        const product = await this.db.select({ subTypeCode: products.subTypeCode })
-            .from(products).where(eq(products.id, order.productId)).get();
-        let unitCost = input.unitCost ?? 0;
-        if (input.unitCost === undefined && product?.subTypeCode) {
-            const setting = await this.db.select({ unitPrice: mediaProductSettings.unitPrice })
-                .from(mediaProductSettings)
-                .where(and(
-                    eq(mediaProductSettings.mediaId, input.mediaId),
-                    eq(mediaProductSettings.subTypeCode, product.subTypeCode),
-                )!)
-                .get();
-            if (setting) unitCost = setting.unitPrice;
-        }
-
-        const allocatedQuantity = input.allocatedQuantity ?? input.dailyQuantity * days;
-        const now = new Date().toISOString();
-        const [created] = await this.db.insert(orderMediaAllocations).values({
-            orderId,
-            mediaId: input.mediaId,
-            weight: input.weight ?? 0,
-            dailyQuantity: Math.max(0, input.dailyQuantity),
-            allocatedQuantity: Math.max(0, allocatedQuantity),
-            consumedQuantity: 0,
-            unitCost,
-            startDate,
-            endDate,
-            isActive: input.isActive ?? 1,
-            createdAt: now,
-            updatedAt: now,
-        }).returning();
-        return created;
-    }
-
-    /** 세부 주문서 삭제 — 이미 참여가 있으면 차단 */
-    async deleteAllocation(allocationId: number) {
-        const row = await this.db.select({ id: orderMediaAllocations.id, consumed: orderMediaAllocations.consumedQuantity })
-            .from(orderMediaAllocations).where(eq(orderMediaAllocations.id, allocationId)).get();
-        if (!row) throw new OrderError("NOT_FOUND", "세부 주문서를 찾을 수 없습니다");
-        if (row.consumed > 0) throw new OrderError("HAS_PARTICIPATIONS", `이미 ${row.consumed}건의 참여가 있어 삭제할 수 없습니다. 중지 처리만 가능합니다.`);
-
-        await this.db.delete(orderMediaAllocations).where(eq(orderMediaAllocations.id, allocationId));
-        return { id: allocationId };
-    }
-
-    /** 세부 주문서 수정 — daily_quantity/allocated_quantity/unit_cost/isActive/start/end */
-    async updateAllocation(allocationId: number, input: {
-        dailyQuantity?: number;
-        allocatedQuantity?: number;
-        unitCost?: number;
-        startDate?: string | null;
-        endDate?: string | null;
-        isActive?: number;
-        weight?: number;
-    }) {
-        const row = await this.db.select().from(orderMediaAllocations)
-            .where(eq(orderMediaAllocations.id, allocationId)).get();
-        if (!row) throw new OrderError("NOT_FOUND", "세부 주문서를 찾을 수 없습니다");
-
-        const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
-        if (input.dailyQuantity !== undefined) patch.dailyQuantity = Math.max(0, input.dailyQuantity);
-        if (input.allocatedQuantity !== undefined) {
-            if (input.allocatedQuantity < row.consumedQuantity) {
-                throw new OrderError("INVALID_QUANTITY", `할당 수량(${input.allocatedQuantity})은 이미 소진된 수량(${row.consumedQuantity}) 이상이어야 합니다`);
-            }
-            patch.allocatedQuantity = input.allocatedQuantity;
-        }
-        if (input.unitCost !== undefined) patch.unitCost = Math.max(0, input.unitCost);
-        if (input.startDate !== undefined) patch.startDate = input.startDate;
-        if (input.endDate !== undefined) patch.endDate = input.endDate;
-        if (input.isActive !== undefined) patch.isActive = input.isActive;
-        if (input.weight !== undefined) patch.weight = input.weight;
-
-        const [updated] = await this.db.update(orderMediaAllocations).set(patch)
-            .where(eq(orderMediaAllocations.id, allocationId)).returning();
         return updated;
     }
 }
