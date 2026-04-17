@@ -1,6 +1,7 @@
 import { eq, and, asc, sql } from "drizzle-orm";
 import { mediaSources, mediaPayloadFields, mediaMissionFields } from "@/lib/db/schema/media";
 import { products } from "@/lib/db/schema/products";
+import { hmacSha256 } from "@/lib/utils/crypto";
 import type { Database } from "@/lib/db";
 import type { PayloadFieldInput } from "./media.types";
 import { MediaError, applyTransform } from "./media.service";
@@ -164,7 +165,7 @@ export class MediaPostbackService {
 
         const headers: Record<string, string> = { "Content-Type": "application/json" };
         if (media.hmacSecret) {
-            headers["X-HMAC-Signature"] = await hmacSign(media.hmacSecret, JSON.stringify(payload));
+            headers["X-HMAC-Signature"] = await hmacSha256(media.hmacSecret, JSON.stringify(payload));
         }
 
         let finalUrl = url;
@@ -253,11 +254,3 @@ function buildPayload(
     return out;
 }
 
-async function hmacSign(secret: string, message: string): Promise<string> {
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-        "raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
-    );
-    const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
-    return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}

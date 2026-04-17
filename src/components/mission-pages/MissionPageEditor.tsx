@@ -110,13 +110,19 @@ export function MissionPageEditor({ pageId }: Props) {
         return merged;
     }, [baseThemeConfig, themeOverride]);
 
-    const filteredTemplates = templates.filter((t) => !pageId ? t.missionType === missionType : true);
-    const filteredThemes = themes.filter((t) => {
-        try {
-            const mts = JSON.parse(t.supportedMissionTypesJson) as string[];
-            return mts.includes(missionType);
-        } catch { return true; }
-    });
+    const filteredTemplates = useMemo(
+        () => templates.filter((t) => !pageId ? t.missionType === missionType : true),
+        [templates, missionType, pageId],
+    );
+    const filteredThemes = useMemo(
+        () => themes.filter((t) => {
+            try {
+                const mts = JSON.parse(t.supportedMissionTypesJson) as string[];
+                return mts.includes(missionType);
+            } catch { return true; }
+        }),
+        [themes, missionType],
+    );
 
     const updateSlot = (key: string, value: unknown) => {
         setSlots((prev) => ({ ...prev, [key]: value }));

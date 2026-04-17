@@ -1,9 +1,10 @@
 "use client";
 
+import { useMemo } from "react";
 import { FIELD_TYPES } from "@/lib/db/schema/products";
 import type { FieldItem, FieldValidation, GroupItem } from "./FieldBuilder";
 import { OptionsEditor } from "./OptionsEditor";
-import { FIELD_TYPE_LABELS, autoFieldKey, parseCond, parseOptionsValue, stringifyCond } from "./field-helpers";
+import { FIELD_TYPE_LABELS, autoFieldKey, parseCond, parseOptionsValue, stringifyCond, type ConditionOp } from "./field-helpers";
 
 type Props = {
     field: FieldItem;
@@ -26,7 +27,7 @@ function parseValidation(json: string): FieldValidation {
 }
 
 function ValidationRow({ field, onUpdate }: { field: FieldItem; onUpdate: (patch: Partial<FieldItem>) => void }) {
-    const v = parseValidation(field.validationJson);
+    const v = useMemo(() => parseValidation(field.validationJson), [field.validationJson]);
     const isText = ["TEXT", "TEXTAREA", "URL"].includes(field.fieldType);
     const isNumber = field.fieldType === "NUMBER";
 
@@ -77,7 +78,7 @@ function ValidationRow({ field, onUpdate }: { field: FieldItem; onUpdate: (patch
 }
 
 function ConditionPanel({ field, idx, allFields, onUpdate }: { field: FieldItem; idx: number; allFields: FieldItem[]; onUpdate: (patch: Partial<FieldItem>) => void }) {
-    const cond = parseCond(field.conditionJson);
+    const cond = useMemo(() => parseCond(field.conditionJson), [field.conditionJson]);
     const otherFields = allFields.filter((_, i) => i !== idx && allFields[i].fieldKey);
     const needsValue = cond.op !== "truthy" && cond.op !== "falsy";
     const refField = cond.field ? otherFields.find((f) => f.fieldKey === cond.field) : undefined;
@@ -112,7 +113,7 @@ function ConditionPanel({ field, idx, allFields, onUpdate }: { field: FieldItem;
                 <div>
                     <label className="mb-1 block text-[11px] text-foreground-secondary">연산자</label>
                     <select value={cond.op}
-                        onChange={(e) => onUpdate({ conditionJson: stringifyCond({ ...cond, op: e.target.value }) })}
+                        onChange={(e) => onUpdate({ conditionJson: stringifyCond({ ...cond, op: e.target.value as ConditionOp }) })}
                         disabled={!cond.field}
                         className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[13px] outline-none focus:border-primary disabled:opacity-50">
                         <option value="eq">같을 때 (=)</option>

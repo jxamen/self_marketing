@@ -2,6 +2,7 @@ import { eq, and, count, desc, sql } from "drizzle-orm";
 import { orders, orderFieldValues, orderMediaAllocations } from "@/lib/db/schema/orders";
 import { products } from "@/lib/db/schema/products";
 import { productMediaMappings, mediaProductSettings } from "@/lib/db/schema/media";
+import { calcDaysBetween } from "@/lib/utils/order-schedule";
 import type { Database } from "@/lib/db";
 import { OrderError } from "./order.service";
 
@@ -36,34 +37,29 @@ export class OrderAllocationService {
             .get();
         if ((existing?.cnt ?? 0) > 0) return;
 
-        const order = await this.db.select({ fulfillmentRatio: orders.fulfillmentRatio })
-            .from(orders).where(eq(orders.id, orderId)).get();
+        const [order, fvRows, product] = await Promise.all([
+            this.db.select({ fulfillmentRatio: orders.fulfillmentRatio })
+                .from(orders).where(eq(orders.id, orderId)).get(),
+            this.db.select({ k: orderFieldValues.fieldKey, v: orderFieldValues.fieldValue })
+                .from(orderFieldValues).where(eq(orderFieldValues.orderId, orderId)),
+            this.db.select({ subTypeCode: products.subTypeCode })
+                .from(products).where(eq(products.id, productId)).get(),
+        ]);
+        if (!product) return;
+
         const ratio = order?.fulfillmentRatio ?? 100;
 
-        const fvRows = await this.db.select({ k: orderFieldValues.fieldKey, v: orderFieldValues.fieldValue })
-            .from(orderFieldValues)
-            .where(eq(orderFieldValues.orderId, orderId));
         const fv: Record<string, string> = {};
         for (const r of fvRows) fv[r.k] = r.v;
 
         const daily = Number(fv.daily_qty ?? "0") || 0;
         const startDate = fv.start_date ?? null;
         const endDate = fv.end_date ?? null;
-        let days = 1;
-        if (startDate && endDate) {
-            const s = new Date(startDate);
-            const e = new Date(endDate);
-            const diff = Math.floor((e.getTime() - s.getTime()) / 86400000) + 1;
-            if (Number.isFinite(diff) && diff > 0) days = diff;
-        }
+        const days = calcDaysBetween(startDate, endDate);
 
         const dailyReal = Math.floor((daily * ratio) / 100);
         const realQuota = dailyReal * days;
         const synthQuota = Math.max(0, totalQuantity - realQuota);
-
-        const product = await this.db.select({ subTypeCode: products.subTypeCode })
-            .from(products).where(eq(products.id, productId)).get();
-        if (!product) return;
 
         const mappings = await this.db
             .select({
@@ -144,30 +140,26 @@ export class OrderAllocationService {
         endDate?: string | null;
         isActive?: number;
     }) {
-        const order = await this.db.select({
-            id: orders.id,
-            productId: orders.productId,
-        }).from(orders).where(eq(orders.id, orderId)).get();
+        const [order, dup, fvRows] = await Promise.all([
+            this.db.select({
+                id: orders.id,
+                productId: orders.productId,
+            }).from(orders).where(eq(orders.id, orderId)).get(),
+            this.db.select({ id: orderMediaAllocations.id })
+                .from(orderMediaAllocations)
+                .where(and(eq(orderMediaAllocations.orderId, orderId), eq(orderMediaAllocations.mediaId, input.mediaId))!)
+                .get(),
+            this.db.select({ k: orderFieldValues.fieldKey, v: orderFieldValues.fieldValue })
+                .from(orderFieldValues).where(eq(orderFieldValues.orderId, orderId)),
+        ]);
         if (!order) throw new OrderError("NOT_FOUND", "주문을 찾을 수 없습니다");
-
-        const dup = await this.db.select({ id: orderMediaAllocations.id })
-            .from(orderMediaAllocations)
-            .where(and(eq(orderMediaAllocations.orderId, orderId), eq(orderMediaAllocations.mediaId, input.mediaId))!)
-            .get();
         if (dup) throw new OrderError("DUPLICATE_MEDIA", "이미 해당 매체의 세부 주문서가 존재합니다");
 
-        const fvRows = await this.db.select({ k: orderFieldValues.fieldKey, v: orderFieldValues.fieldValue })
-            .from(orderFieldValues).where(eq(orderFieldValues.orderId, orderId));
         const fv: Record<string, string> = {};
         for (const r of fvRows) fv[r.k] = r.v;
         const startDate = input.startDate !== undefined ? input.startDate : (fv.start_date ?? null);
         const endDate = input.endDate !== undefined ? input.endDate : (fv.end_date ?? null);
-        let days = 1;
-        if (startDate && endDate) {
-            const s = new Date(startDate); const e = new Date(endDate);
-            const d = Math.floor((e.getTime() - s.getTime()) / 86400000) + 1;
-            if (Number.isFinite(d) && d > 0) days = d;
-        }
+        const days = calcDaysBetween(startDate, endDate);
 
         const product = await this.db.select({ subTypeCode: products.subTypeCode })
             .from(products).where(eq(products.id, order.productId)).get();

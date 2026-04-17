@@ -18,6 +18,16 @@ export type OrderScheduleConfig = {
 
 const DAY_MS = 86400000;
 
+/**
+ * 두 ISO 날짜 사이의 일수 (양 끝 포함). 유효하지 않으면 1 반환.
+ * 예: ("2026-04-01", "2026-04-03") → 3
+ */
+export function calcDaysBetween(startIso: string | null, endIso: string | null): number {
+    if (!startIso || !endIso) return 1;
+    const diff = Math.floor((new Date(endIso).getTime() - new Date(startIso).getTime()) / DAY_MS) + 1;
+    return Number.isFinite(diff) && diff > 0 ? diff : 1;
+}
+
 function toDateKey(d: Date): string {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");

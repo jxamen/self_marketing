@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { apiFetch } from "@/lib/utils/api-client";
 
 export type SlotDef = {
@@ -21,19 +21,21 @@ type SlotEditorProps = {
 };
 
 export function SlotEditor({ schema, slots, updateSlot }: SlotEditorProps) {
-    const groups: { name: string; items: SlotDef[] }[] = [];
-    const indexByName = new Map<string, number>();
-
-    for (const def of schema) {
-        const name = def.group || "기타";
-        let idx = indexByName.get(name);
-        if (idx === undefined) {
-            idx = groups.length;
-            indexByName.set(name, idx);
-            groups.push({ name, items: [] });
+    const groups = useMemo(() => {
+        const result: { name: string; items: SlotDef[] }[] = [];
+        const indexByName = new Map<string, number>();
+        for (const def of schema) {
+            const name = def.group || "기타";
+            let idx = indexByName.get(name);
+            if (idx === undefined) {
+                idx = result.length;
+                indexByName.set(name, idx);
+                result.push({ name, items: [] });
+            }
+            result[idx].items.push(def);
         }
-        groups[idx].items.push(def);
-    }
+        return result;
+    }, [schema]);
 
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
     const toggle = (name: string) => setCollapsed((prev) => {

@@ -68,6 +68,16 @@ export async function sha256(input: string): Promise<string> {
     return bytesToHex(new Uint8Array(hash));
 }
 
+/** HMAC-SHA256 서명 (매체 webhook 포스트백 서명 등) */
+export async function hmacSha256(secret: string, message: string): Promise<string> {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+        "raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+    );
+    const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+    return bytesToHex(new Uint8Array(sig));
+}
+
 /** 마스킹 (예: "1234567890" → "***7890") */
 export function mask(value: string, visibleChars = 4): string {
     if (value.length <= visibleChars) return "***";

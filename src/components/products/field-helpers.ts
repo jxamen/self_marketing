@@ -1,12 +1,19 @@
 import type { FieldItem } from "./FieldBuilder";
 
-export type ParsedCondition = { field: string; op: string; value: string };
+export type ConditionOp = "eq" | "ne" | "in" | "nin" | "truthy" | "falsy";
+export type ParsedCondition = { field: string; op: ConditionOp; value: string };
+
+const CONDITION_OPS: ReadonlySet<ConditionOp> = new Set(["eq", "ne", "in", "nin", "truthy", "falsy"]);
+
+function coerceOp(raw: unknown): ConditionOp {
+    return typeof raw === "string" && CONDITION_OPS.has(raw as ConditionOp) ? raw as ConditionOp : "eq";
+}
 
 export function parseCond(json: string): ParsedCondition {
     if (!json) return { field: "", op: "eq", value: "" };
     try {
         const c = JSON.parse(json) as { field?: string; op?: string; value?: string | string[] };
-        return { field: c.field ?? "", op: c.op ?? "eq", value: Array.isArray(c.value) ? c.value.join(",") : (c.value ?? "") };
+        return { field: c.field ?? "", op: coerceOp(c.op), value: Array.isArray(c.value) ? c.value.join(",") : (c.value ?? "") };
     } catch { return { field: "", op: "eq", value: "" }; }
 }
 
