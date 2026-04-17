@@ -1,10 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+    ResponsiveContainer, ComposedChart, CartesianGrid, XAxis, YAxis,
+    Tooltip, Legend, Bar, Line,
+} from "recharts";
 import { apiFetch } from "@/lib/utils/api-client";
 import type { StatsDailyRow, StatsSummaryRow } from "@/lib/services/media/media-portal.service";
 
 type ViewType = "daily" | "monthly";
+
+// 차트용 카테고리 색상 팔레트 (recharts 는 SVG fill 만 지원 → hex 필요)
+const CHART_COLORS = ["#533afd", "#3182f6", "#10b981", "#f97316", "#ef4444", "#f59e0b", "#14b8a6", "#ec4899"];
 
 function todayYmd(): string {
     return new Date().toISOString().slice(0, 10);
@@ -107,13 +114,95 @@ export default function MediaReportPage() {
         return { dates, map };
     }, [daily, from, to]);
 
+    // 차트 데이터 — 날짜별로 유형별 count + 총합 total
+    const chartData = useMemo(() => {
+        return dailyMatrix.dates.map((date) => {
+            const inner = dailyMatrix.map.get(date)!;
+            const row: Record<string, string | number> = { date: date.slice(5) };
+            let total = 0;
+            for (const pt of productTypes) {
+                const v = inner.get(pt);
+                const cnt = v?.count ?? 0;
+                row[pt] = cnt;
+                total += cnt;
+            }
+            row.total = total;
+            return row;
+        });
+    }, [dailyMatrix, productTypes]);
+
+    const handleCsvDownload = useCallback(() => {
+        const esc = (s: string | number) => {
+            const str = String(s);
+            return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+        };
+
+        const header = [
+            "날짜",
+            ...productTypes.map((pt) => `${pt} 참여`),
+            "총 참여",
+            ...productTypes.map((pt) => `${pt} 비용`),
+            "총 비용",
+        ];
+
+        const rows: string[][] = [];
+        for (const date of dailyMatrix.dates) {
+            const inner = dailyMatrix.map.get(date)!;
+            let rowCount = 0;
+            let rowCost = 0;
+            const counts = productTypes.map((pt) => {
+                const v = inner.get(pt);
+                const c = v?.count ?? 0;
+                rowCount += c;
+                return c;
+            });
+            const costs = productTypes.map((pt) => {
+                const v = inner.get(pt);
+                const c = v?.cost ?? 0;
+                rowCost += c;
+                return c;
+            });
+            rows.push([`${date} (${getYoil(date)})`, ...counts.map(String), String(rowCount), ...costs.map(String), String(rowCost)]);
+        }
+
+        const totalRow = [
+            "합계",
+            ...productTypes.map((pt) => String(summary.find((r) => r.productType === pt)?.count ?? 0)),
+            String(totals.count),
+            ...productTypes.map((pt) => String(summary.find((r) => r.productType === pt)?.cost ?? 0)),
+            String(totals.cost),
+        ];
+
+        // UTF-8 BOM 추가 (엑셀 한글 깨짐 방지)
+        const csv = "\ufeff" + [header, ...rows, totalRow].map((r) => r.map(esc).join(",")).join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `report_${from}_${to}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }, [dailyMatrix, productTypes, summary, totals, from, to]);
+
     return (
         <div className="mx-auto max-w-[1400px] space-y-6">
-            <div>
-                <h1 className="text-[24px] font-bold text-heading">참여/정산 리포트</h1>
-                <p className="mt-1 text-[13px] text-foreground-secondary">
-                    상품 유형별 참여 수와 비용 집계. 집계 기준 = 참여 확정(confirmed) 시점의 단가 스냅샷.
-                </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h1 className="text-[24px] font-bold text-heading">참여/정산 리포트</h1>
+                    <p className="mt-1 text-[13px] text-foreground-secondary">
+                        상품 유형별 참여 수와 비용 집계. 집계 기준 = 참여 확정(confirmed) 시점의 단가 스냅샷.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={handleCsvDownload}
+                    disabled={daily.length === 0}
+                    className="rounded-lg border border-border bg-background px-4 py-2 text-[14px] font-medium text-heading transition-colors hover:bg-background-secondary disabled:opacity-50"
+                >
+                    엑셀 다운로드 (CSV)
+                </button>
             </div>
 
             {/* 탭 */}
@@ -270,6 +359,44 @@ export default function MediaReportPage() {
                                 </div>
                             );
                         })}
+                    </div>
+                </div>
+            )}
+
+            {/* 차트 */}
+            {chartData.length > 0 && productTypes.length > 0 && (
+                <div>
+                    <h2 className="mb-3 text-[14px] font-semibold text-heading">일자별 추이</h2>
+                    <div className="rounded-lg border border-border bg-background p-4">
+                        <ResponsiveContainer width="100%" height={320}>
+                            <ComposedChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                                <YAxis tick={{ fontSize: 11 }} />
+                                <Tooltip
+                                    contentStyle={{ fontSize: 12, borderRadius: 6, border: "1px solid #e5e7eb" }}
+                                    formatter={(v) => fmt(typeof v === "number" ? v : Number(v) || 0)}
+                                />
+                                <Legend wrapperStyle={{ fontSize: 12 }} />
+                                {productTypes.map((pt, i) => (
+                                    <Bar
+                                        key={`bar-${pt}`}
+                                        dataKey={pt}
+                                        name={`${pt} 참여`}
+                                        fill={CHART_COLORS[i % CHART_COLORS.length]}
+                                        fillOpacity={0.7}
+                                    />
+                                ))}
+                                <Line
+                                    type="monotone"
+                                    dataKey="total"
+                                    name="총 참여"
+                                    stroke="#061b31"
+                                    strokeWidth={2}
+                                    dot={{ r: 3 }}
+                                />
+                            </ComposedChart>
+                        </ResponsiveContainer>
                     </div>
                 </div>
             )}
