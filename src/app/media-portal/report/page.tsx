@@ -90,11 +90,16 @@ export default function MediaReportPage() {
         load(from, to);
     }, [load, from, to]);
 
-    const productTypes = useMemo(() => {
-        const set = new Set<string>();
-        for (const row of summary) set.add(row.productType);
-        for (const row of daily) set.add(row.productType);
-        return Array.from(set).sort();
+    // 세부유형 집합 (subTypeCode → subTypeName 매핑)
+    const subTypes = useMemo(() => {
+        const map = new Map<string, string>();
+        for (const row of summary) map.set(row.subTypeCode, row.subTypeName);
+        for (const row of daily) {
+            if (!map.has(row.subTypeCode)) map.set(row.subTypeCode, row.subTypeName);
+        }
+        return Array.from(map.entries())
+            .map(([code, name]) => ({ code, name }))
+            .sort((a, b) => a.name.localeCompare(b.name, "ko"));
     }, [summary, daily]);
 
     const totals = useMemo(() => {
@@ -109,27 +114,27 @@ export default function MediaReportPage() {
         for (const d of dates) map.set(d, new Map());
         for (const row of daily) {
             const inner = map.get(row.date);
-            if (inner) inner.set(row.productType, { count: row.count, cost: row.cost });
+            if (inner) inner.set(row.subTypeCode, { count: row.count, cost: row.cost });
         }
         return { dates, map };
     }, [daily, from, to]);
 
-    // 차트 데이터 — 날짜별로 유형별 count + 총합 total
+    // 차트 데이터 — 날짜별로 세부유형별 count + 총합 total
     const chartData = useMemo(() => {
         return dailyMatrix.dates.map((date) => {
             const inner = dailyMatrix.map.get(date)!;
             const row: Record<string, string | number> = { date: date.slice(5) };
             let total = 0;
-            for (const pt of productTypes) {
-                const v = inner.get(pt);
+            for (const st of subTypes) {
+                const v = inner.get(st.code);
                 const cnt = v?.count ?? 0;
-                row[pt] = cnt;
+                row[st.name] = cnt;
                 total += cnt;
             }
             row.total = total;
             return row;
         });
-    }, [dailyMatrix, productTypes]);
+    }, [dailyMatrix, subTypes]);
 
     const handleCsvDownload = useCallback(() => {
         const esc = (s: string | number) => {
@@ -139,9 +144,9 @@ export default function MediaReportPage() {
 
         const header = [
             "날짜",
-            ...productTypes.map((pt) => `${pt} 참여`),
+            ...subTypes.map((st) => `${st.name} 참여`),
             "총 참여",
-            ...productTypes.map((pt) => `${pt} 비용`),
+            ...subTypes.map((st) => `${st.name} 비용`),
             "총 비용",
         ];
 
@@ -150,14 +155,14 @@ export default function MediaReportPage() {
             const inner = dailyMatrix.map.get(date)!;
             let rowCount = 0;
             let rowCost = 0;
-            const counts = productTypes.map((pt) => {
-                const v = inner.get(pt);
+            const counts = subTypes.map((st) => {
+                const v = inner.get(st.code);
                 const c = v?.count ?? 0;
                 rowCount += c;
                 return c;
             });
-            const costs = productTypes.map((pt) => {
-                const v = inner.get(pt);
+            const costs = subTypes.map((st) => {
+                const v = inner.get(st.code);
                 const c = v?.cost ?? 0;
                 rowCost += c;
                 return c;
@@ -167,9 +172,9 @@ export default function MediaReportPage() {
 
         const totalRow = [
             "합계",
-            ...productTypes.map((pt) => String(summary.find((r) => r.productType === pt)?.count ?? 0)),
+            ...subTypes.map((st) => String(summary.find((r) => r.subTypeCode === st.code)?.count ?? 0)),
             String(totals.count),
-            ...productTypes.map((pt) => String(summary.find((r) => r.productType === pt)?.cost ?? 0)),
+            ...subTypes.map((st) => String(summary.find((r) => r.subTypeCode === st.code)?.cost ?? 0)),
             String(totals.cost),
         ];
 
@@ -184,7 +189,7 @@ export default function MediaReportPage() {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-    }, [dailyMatrix, productTypes, summary, totals, from, to]);
+    }, [dailyMatrix, subTypes, summary, totals, from, to]);
 
     return (
         <div className="mx-auto max-w-[1400px] space-y-6">
@@ -325,9 +330,9 @@ export default function MediaReportPage() {
                         </p>
                     </div>
                     <div className="rounded-lg border border-border bg-background p-4">
-                        <p className="text-[12px] text-muted">카테고리 수</p>
+                        <p className="text-[12px] text-muted">세부유형 수</p>
                         <p className="mt-1 text-[22px] font-semibold tabular-nums text-heading">
-                            {productTypes.length}<span className="ml-1 text-[14px] font-normal text-muted">종</span>
+                            {subTypes.length}<span className="ml-1 text-[14px] font-normal text-muted">종</span>
                         </p>
                     </div>
                     <div className="rounded-lg border border-border bg-background p-4">
@@ -340,16 +345,16 @@ export default function MediaReportPage() {
                 </div>
             </div>
 
-            {/* 카테고리별 요약 */}
-            {productTypes.length > 0 && (
+            {/* 세부유형별 요약 */}
+            {subTypes.length > 0 && (
                 <div>
-                    <h2 className="mb-3 text-[14px] font-semibold text-heading">상품 유형별 요약</h2>
+                    <h2 className="mb-3 text-[14px] font-semibold text-heading">세부유형별 요약</h2>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        {productTypes.map((pt) => {
-                            const row = summary.find((r) => r.productType === pt);
+                        {subTypes.map((st) => {
+                            const row = summary.find((r) => r.subTypeCode === st.code);
                             return (
-                                <div key={pt} className="rounded-lg border border-border bg-background p-4">
-                                    <p className="text-[12px] font-medium text-primary">{pt}</p>
+                                <div key={st.code} className="rounded-lg border border-border bg-background p-4">
+                                    <p className="text-[12px] font-medium text-primary">{st.name}</p>
                                     <p className="mt-2 text-[15px] tabular-nums text-heading">
                                         참여 <span className="font-semibold">{fmt(row?.count ?? 0)}</span>회
                                     </p>
@@ -364,7 +369,7 @@ export default function MediaReportPage() {
             )}
 
             {/* 차트 */}
-            {chartData.length > 0 && productTypes.length > 0 && (
+            {chartData.length > 0 && subTypes.length > 0 && (
                 <div>
                     <h2 className="mb-3 text-[14px] font-semibold text-heading">일자별 추이</h2>
                     <div className="rounded-lg border border-border bg-background p-4">
@@ -378,11 +383,11 @@ export default function MediaReportPage() {
                                     formatter={(v) => fmt(typeof v === "number" ? v : Number(v) || 0)}
                                 />
                                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                                {productTypes.map((pt, i) => (
+                                {subTypes.map((st, i) => (
                                     <Bar
-                                        key={`bar-${pt}`}
-                                        dataKey={pt}
-                                        name={`${pt} 참여`}
+                                        key={`bar-${st.code}`}
+                                        dataKey={st.name}
+                                        name={`${st.name} 참여`}
                                         fill={CHART_COLORS[i % CHART_COLORS.length]}
                                         fillOpacity={0.7}
                                     />
@@ -409,12 +414,12 @@ export default function MediaReportPage() {
                         <thead className="border-b border-border bg-background-secondary text-left text-[12px] text-muted">
                             <tr>
                                 <th className="px-3 py-2 font-medium">날짜</th>
-                                {productTypes.map((pt) => (
-                                    <th key={`h-${pt}`} className="px-3 py-2 text-right font-medium">{pt} 참여</th>
+                                {subTypes.map((st) => (
+                                    <th key={`h-${st.code}`} className="px-3 py-2 text-right font-medium">{st.name} 참여</th>
                                 ))}
                                 <th className="px-3 py-2 text-right font-medium">총 참여</th>
-                                {productTypes.map((pt) => (
-                                    <th key={`c-${pt}`} className="px-3 py-2 text-right font-medium">{pt} 비용</th>
+                                {subTypes.map((st) => (
+                                    <th key={`c-${st.code}`} className="px-3 py-2 text-right font-medium">{st.name} 비용</th>
                                 ))}
                                 <th className="px-3 py-2 text-right font-medium">총 비용</th>
                             </tr>
@@ -424,8 +429,8 @@ export default function MediaReportPage() {
                                 const inner = dailyMatrix.map.get(date)!;
                                 let rowCount = 0;
                                 let rowCost = 0;
-                                for (const pt of productTypes) {
-                                    const v = inner.get(pt);
+                                for (const st of subTypes) {
+                                    const v = inner.get(st.code);
                                     if (v) {
                                         rowCount += v.count;
                                         rowCost += v.cost;
@@ -434,14 +439,14 @@ export default function MediaReportPage() {
                                 return (
                                     <tr key={date} className="border-b border-border last:border-0 hover:bg-background-secondary">
                                         <td className="px-3 py-2">{date} ({getYoil(date)})</td>
-                                        {productTypes.map((pt) => {
-                                            const v = inner.get(pt);
-                                            return <td key={`cnt-${date}-${pt}`} className="px-3 py-2 text-right">{fmt(v?.count ?? 0)}</td>;
+                                        {subTypes.map((st) => {
+                                            const v = inner.get(st.code);
+                                            return <td key={`cnt-${date}-${st.code}`} className="px-3 py-2 text-right">{fmt(v?.count ?? 0)}</td>;
                                         })}
                                         <td className="px-3 py-2 text-right font-semibold">{fmt(rowCount)}</td>
-                                        {productTypes.map((pt) => {
-                                            const v = inner.get(pt);
-                                            return <td key={`cst-${date}-${pt}`} className="px-3 py-2 text-right">{fmt(v?.cost ?? 0)}</td>;
+                                        {subTypes.map((st) => {
+                                            const v = inner.get(st.code);
+                                            return <td key={`cst-${date}-${st.code}`} className="px-3 py-2 text-right">{fmt(v?.cost ?? 0)}</td>;
                                         })}
                                         <td className="px-3 py-2 text-right font-semibold">{fmt(rowCost)}</td>
                                     </tr>
@@ -449,14 +454,14 @@ export default function MediaReportPage() {
                             })}
                             <tr className="border-t-2 border-border bg-background-secondary font-semibold">
                                 <td className="px-3 py-2">합계</td>
-                                {productTypes.map((pt) => {
-                                    const row = summary.find((r) => r.productType === pt);
-                                    return <td key={`tc-${pt}`} className="px-3 py-2 text-right">{fmt(row?.count ?? 0)}</td>;
+                                {subTypes.map((st) => {
+                                    const row = summary.find((r) => r.subTypeCode === st.code);
+                                    return <td key={`tc-${st.code}`} className="px-3 py-2 text-right">{fmt(row?.count ?? 0)}</td>;
                                 })}
                                 <td className="px-3 py-2 text-right">{fmt(totals.count)}</td>
-                                {productTypes.map((pt) => {
-                                    const row = summary.find((r) => r.productType === pt);
-                                    return <td key={`tt-${pt}`} className="px-3 py-2 text-right">{fmt(row?.cost ?? 0)}</td>;
+                                {subTypes.map((st) => {
+                                    const row = summary.find((r) => r.subTypeCode === st.code);
+                                    return <td key={`tt-${st.code}`} className="px-3 py-2 text-right">{fmt(row?.cost ?? 0)}</td>;
                                 })}
                                 <td className="px-3 py-2 text-right">{fmt(totals.cost)}</td>
                             </tr>

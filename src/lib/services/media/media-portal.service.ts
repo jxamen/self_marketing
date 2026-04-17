@@ -1,6 +1,6 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { mediaParticipations, orders } from "@/lib/db/schema/orders";
-import { products } from "@/lib/db/schema/products";
+import { products, productSubTypes } from "@/lib/db/schema/products";
 import { mediaSources } from "@/lib/db/schema/media";
 import type { Database } from "@/lib/db";
 
@@ -17,6 +17,8 @@ export type MediaPortalMe = {
 };
 
 export type StatsSummaryRow = {
+    subTypeCode: string;
+    subTypeName: string;
     productType: string;
     count: number;
     cost: number;
@@ -24,6 +26,8 @@ export type StatsSummaryRow = {
 
 export type StatsDailyRow = {
     date: string;
+    subTypeCode: string;
+    subTypeName: string;
     productType: string;
     count: number;
     cost: number;
@@ -57,10 +61,13 @@ export class MediaPortalService {
         };
     }
 
-    /** 기간 요약 — productType 별 (참여 수 + 비용 합계) */
+    /** 기간 요약 — 세부유형(subTypeCode) 별 (참여 수 + 비용 합계) */
     async getSummary(mediaId: number, from: string, to: string): Promise<StatsSummaryRow[]> {
+        const subTypeCodeExpr = sql<string>`COALESCE(${products.subTypeCode}, 'unknown')`;
         const rows = await this.db
             .select({
+                subTypeCode: subTypeCodeExpr.as("sub_type_code"),
+                subTypeName: sql<string | null>`${productSubTypes.name}`.as("sub_type_name"),
                 productType: products.productType,
                 count: sql<number>`COUNT(*)`.as("cnt"),
                 cost: sql<number>`COALESCE(SUM(${mediaParticipations.unitCost}), 0)`.as("total_cost"),
@@ -68,27 +75,36 @@ export class MediaPortalService {
             .from(mediaParticipations)
             .innerJoin(orders, eq(mediaParticipations.orderId, orders.id))
             .innerJoin(products, eq(orders.productId, products.id))
+            .leftJoin(productSubTypes, and(
+                eq(productSubTypes.productType, products.productType),
+                eq(productSubTypes.code, products.subTypeCode),
+            )!)
             .where(and(
                 eq(mediaParticipations.mediaId, mediaId),
                 eq(mediaParticipations.status, "confirmed"),
                 gte(mediaParticipations.createdAt, from),
                 lte(mediaParticipations.createdAt, to + "T23:59:59"),
             )!)
-            .groupBy(products.productType);
+            .groupBy(subTypeCodeExpr, products.productType, productSubTypes.name);
 
         return rows.map((r) => ({
+            subTypeCode: r.subTypeCode,
+            subTypeName: r.subTypeName ?? r.subTypeCode,
             productType: r.productType,
             count: Number(r.count),
             cost: Number(r.cost),
         }));
     }
 
-    /** 일별 통계 — (date × productType) bucket */
+    /** 일별 통계 — (date × subTypeCode) bucket */
     async getDailyStats(mediaId: number, from: string, to: string): Promise<StatsDailyRow[]> {
         const dateExpr = sql<string>`substr(${mediaParticipations.createdAt}, 1, 10)`;
+        const subTypeCodeExpr = sql<string>`COALESCE(${products.subTypeCode}, 'unknown')`;
         const rows = await this.db
             .select({
                 date: dateExpr.as("date"),
+                subTypeCode: subTypeCodeExpr.as("sub_type_code"),
+                subTypeName: sql<string | null>`${productSubTypes.name}`.as("sub_type_name"),
                 productType: products.productType,
                 count: sql<number>`COUNT(*)`.as("cnt"),
                 cost: sql<number>`COALESCE(SUM(${mediaParticipations.unitCost}), 0)`.as("total_cost"),
@@ -96,17 +112,23 @@ export class MediaPortalService {
             .from(mediaParticipations)
             .innerJoin(orders, eq(mediaParticipations.orderId, orders.id))
             .innerJoin(products, eq(orders.productId, products.id))
+            .leftJoin(productSubTypes, and(
+                eq(productSubTypes.productType, products.productType),
+                eq(productSubTypes.code, products.subTypeCode),
+            )!)
             .where(and(
                 eq(mediaParticipations.mediaId, mediaId),
                 eq(mediaParticipations.status, "confirmed"),
                 gte(mediaParticipations.createdAt, from),
                 lte(mediaParticipations.createdAt, to + "T23:59:59"),
             )!)
-            .groupBy(dateExpr, products.productType)
+            .groupBy(dateExpr, subTypeCodeExpr, products.productType, productSubTypes.name)
             .orderBy(dateExpr);
 
         return rows.map((r) => ({
             date: r.date,
+            subTypeCode: r.subTypeCode,
+            subTypeName: r.subTypeName ?? r.subTypeCode,
             productType: r.productType,
             count: Number(r.count),
             cost: Number(r.cost),
