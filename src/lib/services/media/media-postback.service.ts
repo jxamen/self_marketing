@@ -226,12 +226,13 @@ function buildPayload(
     fields: Array<PayloadFieldInput | typeof mediaPayloadFields.$inferSelect>,
     context: Record<string, string>,
 ): Record<string, unknown> {
+    // hmac_sig 는 여기서 생성하지 않음 — X-HMAC-Signature 헤더로만 전달.
+    // payload 안에 서명을 넣으면 서명 대상에 서명이 포함되는 순환 문제 발생.
     const now = new Date();
     const computed: Record<string, string> = {
         now_iso: now.toISOString(),
         now_unix: String(Math.floor(now.getTime() / 1000)),
         today_ymd: now.toISOString().slice(0, 10),
-        hmac_sig: "__placeholder_hmac__",
         ...context,
     };
 

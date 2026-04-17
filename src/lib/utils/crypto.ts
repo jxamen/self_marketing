@@ -78,6 +78,21 @@ export async function hmacSha256(secret: string, message: string): Promise<strin
     return bytesToHex(new Uint8Array(sig));
 }
 
+/**
+ * HMAC-SHA256 서명 검증 (timing-safe). 수신 측 포스트백 서명 검증에 사용.
+ * === 직접 비교 금지 — 반드시 이 함수를 사용할 것.
+ */
+export async function verifyHmacSha256(secret: string, message: string, expectedHex: string): Promise<boolean> {
+    const actualHex = await hmacSha256(secret, message);
+    const enc = new TextEncoder();
+    const a = enc.encode(actualHex);
+    const b = enc.encode(expectedHex);
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    return diff === 0;
+}
+
 /** 마스킹 (예: "1234567890" → "***7890") */
 export function mask(value: string, visibleChars = 4): string {
     if (value.length <= visibleChars) return "***";

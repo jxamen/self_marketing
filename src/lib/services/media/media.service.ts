@@ -625,10 +625,18 @@ export class MediaService {
      * X-API-KEY 로 매체 조회. 매칭되지 않으면 null.
      */
     async getMediaByApiKey(code: string, apiKey: string) {
+        // code 로만 조회 후 timing-safe 비교로 apiKey 검증 (timing attack 방지)
         const row = await this.db.select().from(mediaSources)
-            .where(and(eq(mediaSources.code, code), eq(mediaSources.apiKey, apiKey))!)
+            .where(eq(mediaSources.code, code))
             .get();
-        return row ?? null;
+        if (!row || !row.apiKey) return null;
+        const enc = new TextEncoder();
+        const a = enc.encode(row.apiKey);
+        const b = enc.encode(apiKey);
+        if (a.length !== b.length) return null;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+        return diff === 0 ? row : null;
     }
 }
 

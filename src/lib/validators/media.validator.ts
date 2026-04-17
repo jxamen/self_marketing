@@ -116,7 +116,14 @@ export const replaceMissionFieldsSchema = z.object({
 export const testPayloadDispatchSchema = z.object({
     productId: z.number().int().positive(),
     method: z.enum(["GET", "POST"]).default("POST"),
-    overrideUrl: z.string().url().max(500).nullable().optional(),
+    overrideUrl: z.string().url().max(500).nullable().optional().refine((url) => {
+        if (!url) return true;
+        try {
+            const { hostname } = new URL(url);
+            const blocked = /^(localhost|127\.|0\.0\.0\.0|::1|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.)/i;
+            return !blocked.test(hostname);
+        } catch { return false; }
+    }, { message: "내부 IP/로컬호스트는 허용되지 않습니다" }),
     context: z.record(z.string(), z.string()).default({}),
     fieldsOverride: z.array(payloadFieldSchema).max(50).optional(),
     dryRun: z.boolean().default(false),
