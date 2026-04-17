@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getEnv } from "@/lib/env";
-import { ChargeService, ChargeError } from "@/lib/services/charge/charge.service";
+import { ChargeError } from "@/lib/services/charge/charge.service";
+import { TaxInvoiceService } from "@/lib/services/charge/tax-invoice.service";
 import { requireAuth } from "@/lib/middleware/auth";
 import { createTaxInvoiceSchema, taxInvoiceListQuerySchema } from "@/lib/validators/charge.validator";
 import { ok, paginated, errors, error } from "@/lib/utils/response";
@@ -17,7 +18,7 @@ export async function GET(req: NextRequest) {
         const params = Object.fromEntries(req.nextUrl.searchParams);
         const query = taxInvoiceListQuerySchema.parse(params);
 
-        const svc = new ChargeService(db);
+        const svc = new TaxInvoiceService(db);
         const result = await svc.listTaxInvoices(query);
 
         return paginated(result.data, {
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
         const body = await req.json();
         const input = createTaxInvoiceSchema.parse(body);
 
-        const svc = new ChargeService(db);
+        const svc = new TaxInvoiceService(db);
         const invoice = await svc.createTaxInvoice(input, String(authResult.userId));
 
         return ok(invoice, 201);

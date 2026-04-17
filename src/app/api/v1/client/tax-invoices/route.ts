@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getEnv } from "@/lib/env";
-import { ChargeService } from "@/lib/services/charge/charge.service";
+import { TaxInvoiceService } from "@/lib/services/charge/tax-invoice.service";
 import { requireAuth } from "@/lib/middleware/auth";
 import { taxInvoiceListQuerySchema } from "@/lib/validators/charge.validator";
 import { paginated, errors } from "@/lib/utils/response";
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
             clientId,
         });
 
-        const svc = new ChargeService(db);
+        const svc = new TaxInvoiceService(db);
         const result = await svc.listTaxInvoices(query);
 
         return paginated(result.data, {
