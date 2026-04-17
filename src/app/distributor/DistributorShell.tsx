@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useDistributor } from "@/lib/contexts/DistributorContext";
 import { apiFetch } from "@/lib/utils/api-client";
+import { loginRedirectPath } from "@/lib/utils/auth-redirect";
 
 /* ─── 아이콘 (HQ 어드민과 동일 — currentColor 패턴) ─── */
 
@@ -163,17 +164,17 @@ export function DistributorShell({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         const token = localStorage.getItem("accessToken");
         if (!token) {
-            router.replace("/distributor/login");
+            router.replace(loginRedirectPath("/distributor/login"));
             return;
         }
         try {
             const payload = JSON.parse(atob(token.split(".")[1]));
             if (payload.role !== "ds_admin") {
-                router.replace("/distributor/login");
+                router.replace(loginRedirectPath("/distributor/login"));
                 return;
             }
         } catch {
-            router.replace("/distributor/login");
+            router.replace(loginRedirectPath("/distributor/login"));
             return;
         }
         // eslint-disable-next-line react-hooks/set-state-in-effect

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSidebar } from "@/components/layout/SidebarContext";
+import { loginRedirectPath } from "@/lib/utils/auth-redirect";
 
 const HQ_ROLES = ["hq_admin", "hq_ops", "finance_ops", "rv_ops"];
 
@@ -16,7 +17,7 @@ export function AdminContent({ children }: { children: React.ReactNode }) {
         const token = localStorage.getItem("accessToken");
 
         if (!token) {
-            router.replace("/login");
+            router.replace(loginRedirectPath("/login"));
             return;
         }
 
@@ -27,12 +28,12 @@ export function AdminContent({ children }: { children: React.ReactNode }) {
                 localStorage.removeItem("accessToken");
                 localStorage.removeItem("refreshToken");
                 localStorage.removeItem("userRole");
-                router.replace("/login");
+                router.replace(loginRedirectPath("/login"));
                 return;
             }
         } catch {
             localStorage.removeItem("accessToken");
-            router.replace("/login");
+            router.replace(loginRedirectPath("/login"));
             return;
         }
 

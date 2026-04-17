@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/utils/api-client";
+import { loginRedirectPath } from "@/lib/utils/auth-redirect";
 import type { MediaPortalMe } from "@/lib/services/media/media-portal.service";
 
 function ReportIcon({ active }: { active?: boolean }) {
@@ -53,17 +54,17 @@ export function MediaPortalShell({ children }: { children: React.ReactNode }) {
         if (pathname === "/media-portal/login") return;
         const token = localStorage.getItem("accessToken");
         if (!token) {
-            router.replace("/media-portal/login");
+            router.replace(loginRedirectPath("/media-portal/login"));
             return;
         }
         try {
             const payload = JSON.parse(atob(token.split(".")[1]));
             if (payload.role !== "media_user") {
-                router.replace("/media-portal/login");
+                router.replace(loginRedirectPath("/media-portal/login"));
                 return;
             }
         } catch {
-            router.replace("/media-portal/login");
+            router.replace(loginRedirectPath("/media-portal/login"));
             return;
         }
         // eslint-disable-next-line react-hooks/set-state-in-effect
