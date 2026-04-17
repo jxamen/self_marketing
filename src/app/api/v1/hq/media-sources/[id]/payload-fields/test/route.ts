@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getEnv } from "@/lib/env";
-import { MediaService, MediaError } from "@/lib/services/media/media.service";
+import { MediaError } from "@/lib/services/media/media.service";
+import { MediaPostbackService } from "@/lib/services/media/media-postback.service";
 import { requireAuth } from "@/lib/middleware/auth";
 import { testPayloadDispatchSchema } from "@/lib/validators/media.validator";
 import { ok, errors, error } from "@/lib/utils/response";
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest, { params }: Params) {
         const body = await req.json();
         const input = testPayloadDispatchSchema.parse(body);
 
-        const svc = new MediaService(db);
+        const svc = new MediaPostbackService(db);
         const result = await svc.testPayloadDispatch({
             mediaId: Number(id),
             productId: input.productId,

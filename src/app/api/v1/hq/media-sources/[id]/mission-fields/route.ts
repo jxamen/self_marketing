@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getEnv } from "@/lib/env";
-import { MediaService, MediaError } from "@/lib/services/media/media.service";
+import { MediaError } from "@/lib/services/media/media.service";
+import { MediaPostbackService } from "@/lib/services/media/media-postback.service";
 import { requireAuth } from "@/lib/middleware/auth";
 import { replaceMissionFieldsSchema } from "@/lib/validators/media.validator";
 import { ok, errors, error } from "@/lib/utils/response";
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest, { params }: Params) {
             return errors.badRequest("productId 는 양수 또는 생략");
         }
 
-        const svc = new MediaService(db);
+        const svc = new MediaPostbackService(db);
         const fields = await svc.listMissionFields(Number(id), productId);
         return ok(fields);
     } catch (e) {
@@ -48,7 +49,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
         const body = await req.json();
         const input = replaceMissionFieldsSchema.parse(body);
 
-        const svc = new MediaService(db);
+        const svc = new MediaPostbackService(db);
         const result = await svc.replaceMissionFields(Number(id), input.productId, input.fields.map((f) => ({
             fieldKey: f.fieldKey,
             label: f.label ?? "",
