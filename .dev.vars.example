@@ -1,0 +1,7 @@
+# Cloudflare Workers 로컬 개발용 환경 변수
+# 이 파일을 .dev.vars 로 복사해서 사용
+
+JWT_SECRET=dev-jwt-secret-change-in-production
+ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+NCP_API_KEY=your-ncp-api-key
+NCP_SECRET_KEY=your-ncp-secret-key

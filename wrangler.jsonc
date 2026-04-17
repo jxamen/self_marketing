@@ -1,0 +1,39 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "self-marketing",
+    "main": ".open-next/worker.js",
+    "compatibility_date": "2025-04-01",
+    "compatibility_flags": ["nodejs_compat"],
+    "assets": {
+        "directory": ".open-next/assets",
+        "binding": "ASSETS"
+    },
+
+    // Cloudflare D1 — 메인 데이터베이스
+    // 실제 database_id는 `wrangler d1 create self-marketing-db` 실행 후 채울 것
+    "d1_databases": [
+        {
+            "binding": "DB",
+            "database_name": "self-marketing-db",
+            "database_id": "288d0bcf-f2f2-4c14-8ddb-c414852b4010"
+        }
+    ],
+
+    // Cloudflare KV — 세션, 설정, 캐시
+    // 실제 id는 `wrangler kv namespace create CACHE` 실행 후 채울 것
+    "kv_namespaces": [
+        {
+            "binding": "CACHE",
+            "id": "2bb18ebfe36242da96193142db8b951d"
+        }
+    ],
+
+    // Cloudflare R2 — 파일 스토리지
+    // 실제 bucket은 `wrangler r2 bucket create self-marketing-files` 실행 후 채울 것
+    "r2_buckets": [
+        {
+            "binding": "FILES",
+            "bucket_name": "self-marketing-files"
+        }
+    ]
+}

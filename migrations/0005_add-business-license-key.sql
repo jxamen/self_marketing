@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `business_license_key` text;
