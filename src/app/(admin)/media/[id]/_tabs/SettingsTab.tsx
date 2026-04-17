@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/utils/api-client";
+import type { SortMethod } from "@/lib/validators/media.validator";
 import type { ProductSetting, ProductType, SettingRow, SubType, TabMsg } from "../_types";
 
 type Props = {
@@ -70,7 +71,7 @@ export function SettingsTab({ mediaId, subTypes, pTypes, initialSettings }: Prop
         setMsg(null);
     };
 
-    const handleRowChange = (subTypeCode: string, field: keyof SettingRow, value: string | number) => {
+    const handleRowChange = <K extends keyof SettingRow>(subTypeCode: string, field: K, value: SettingRow[K]) => {
         setRows((prev) => prev.map((r) => r.subTypeCode === subTypeCode ? { ...r, [field]: value } : r));
     };
 
@@ -181,7 +182,7 @@ export function SettingsTab({ mediaId, subTypes, pTypes, initialSettings }: Prop
                                     </td>
                                     <td className="px-4 py-2 text-center">
                                         {reward ? (
-                                            <select value={r.sortMethod} onChange={(ev) => handleRowChange(r.subTypeCode, "sortMethod", ev.target.value)}
+                                            <select value={r.sortMethod} onChange={(ev) => handleRowChange(r.subTypeCode, "sortMethod", ev.target.value as SortMethod)}
                                                 className="rounded-lg border border-border bg-background px-2 py-1.5 text-[14px] text-foreground outline-none focus:border-primary">
                                                 {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                                             </select>

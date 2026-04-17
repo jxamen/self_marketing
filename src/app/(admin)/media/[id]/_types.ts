@@ -1,8 +1,10 @@
+import type { AdapterType, MediaStatus, OperationMode, SortMethod } from "@/lib/validators/media.validator";
+
 export type MediaSource = {
     id: number;
     name: string;
     code: string;
-    adapterType: string;
+    adapterType: AdapterType;
     apiEndpoint: string | null;
     apiKey: string | null;
     apiSecret: string | null;
@@ -10,10 +12,10 @@ export type MediaSource = {
     hmacSecret: string | null;
     offerwall: number;
     fetchInterval: number;
-    operationMode: string;
+    operationMode: OperationMode;
     allowedIps: string | null;
     managerUserId: number | null;
-    status: string;
+    status: MediaStatus;
 };
 
 export type ProductType = { code: string; name: string };
@@ -24,7 +26,7 @@ export type ProductSetting = {
     subTypeCode: string;
     productTypeCode: string;
     apiEnabled: number;
-    sortMethod: string;
+    sortMethod: SortMethod;
     dailyMaxParticipation: number;
     rejoinLimitDays: number;
     unitPrice: number;
@@ -42,7 +44,7 @@ export type SettingRow = {
     subTypeCode: string;
     productTypeCode: string;
     apiEnabled: number;
-    sortMethod: string;
+    sortMethod: SortMethod;
     dailyMaxParticipation: string;
     rejoinLimitDays: string;
     unitPrice: string;

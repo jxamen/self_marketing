@@ -1,14 +1,21 @@
 import { z } from "zod";
 
-const ADAPTER_TYPES = ["PULL", "PUSH", "HYBRID"] as const;
-const MEDIA_STATUSES = ["inactive", "active", "suspended"] as const;
-const SORT_METHODS = ["sequential", "random", "place_sort", "least_participation"] as const;
-const OPERATION_MODES = ["self", "partner"] as const;
-const VALUE_SOURCES = ["static", "computed", "from_product_field"] as const;
-const PAYLOAD_FIELD_TYPES = [
+export const ADAPTER_TYPES = ["PULL", "PUSH", "HYBRID"] as const;
+export const MEDIA_STATUSES = ["inactive", "active", "suspended"] as const;
+export const SORT_METHODS = ["sequential", "random", "place_sort", "least_participation"] as const;
+export const OPERATION_MODES = ["self", "partner"] as const;
+export const VALUE_SOURCES = ["static", "computed", "from_product_field"] as const;
+export const PAYLOAD_FIELD_TYPES = [
     "TEXT", "TEXTAREA", "URL", "NUMBER", "DATE", "JSON",
     "SELECT", "MULTI_SELECT", "TOGGLE",
 ] as const;
+
+export type AdapterType = typeof ADAPTER_TYPES[number];
+export type MediaStatus = typeof MEDIA_STATUSES[number];
+export type SortMethod = typeof SORT_METHODS[number];
+export type OperationMode = typeof OPERATION_MODES[number];
+export type ValueSource = typeof VALUE_SOURCES[number];
+export type PayloadFieldType = typeof PAYLOAD_FIELD_TYPES[number];
 
 // ─── 매체 목록 조회 ───
 

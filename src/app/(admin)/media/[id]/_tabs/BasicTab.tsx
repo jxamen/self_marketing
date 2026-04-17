@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/utils/api-client";
 import { UserSearchSelect } from "@/components/common/UserSearchSelect";
+import type { AdapterType, MediaStatus, OperationMode } from "@/lib/validators/media.validator";
 import type { MediaSource, TabMsg } from "../_types";
 
 type Props = {
@@ -22,7 +23,7 @@ export function BasicTab({ media, mediaId, onMediaUpdated }: Props) {
 
     useEffect(() => { setForm(media); }, [media]);
 
-    const handle = (k: keyof MediaSource, v: string | number | null) => setForm((p) => ({ ...p, [k]: v }));
+    const handle = <K extends keyof MediaSource>(k: K, v: MediaSource[K] | null) => setForm((p) => ({ ...p, [k]: v }));
 
     const handleSave = async () => {
         setSaving(true);
@@ -93,7 +94,7 @@ export function BasicTab({ media, mediaId, onMediaUpdated }: Props) {
                 </div>
                 <div>
                     <label className="mb-1.5 block text-[13px] font-medium text-foreground-secondary">어댑터 유형</label>
-                    <select value={form.adapterType ?? ""} onChange={(e) => handle("adapterType", e.target.value)}
+                    <select value={form.adapterType ?? ""} onChange={(e) => handle("adapterType", e.target.value as AdapterType)}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] text-foreground outline-none focus:border-primary">
                         <option value="PULL">PULL</option>
                         <option value="PUSH">PUSH</option>
@@ -107,7 +108,7 @@ export function BasicTab({ media, mediaId, onMediaUpdated }: Props) {
                 </div>
                 <div>
                     <label className="mb-1.5 block text-[13px] font-medium text-foreground-secondary">상태</label>
-                    <select value={form.status ?? "inactive"} onChange={(e) => handle("status", e.target.value)}
+                    <select value={form.status ?? "inactive"} onChange={(e) => handle("status", e.target.value as MediaStatus)}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] text-foreground outline-none focus:border-primary">
                         <option value="active">활성</option>
                         <option value="inactive">비활성</option>
@@ -116,7 +117,7 @@ export function BasicTab({ media, mediaId, onMediaUpdated }: Props) {
                 </div>
                 <div>
                     <label className="mb-1.5 block text-[13px] font-medium text-foreground-secondary">운영 모드</label>
-                    <select value={form.operationMode ?? "self"} onChange={(e) => handle("operationMode", e.target.value)}
+                    <select value={form.operationMode ?? "self"} onChange={(e) => handle("operationMode", e.target.value as OperationMode)}
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] text-foreground outline-none focus:border-primary">
                         <option value="self">자체 운영 (우리 랜딩)</option>
                         <option value="partner">매체사 운영</option>
