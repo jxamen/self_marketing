@@ -38,6 +38,7 @@ const EXCLUDE_PREFIXES = [
     "/distributor",
     "/reviewer",
     "/media-portal",
+    "/m/",
 ];
 
 const HQ_HOSTS = ["localhost", "127.0.0.1"];

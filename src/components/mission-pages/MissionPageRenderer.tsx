@@ -23,6 +23,9 @@ type ThemeConfig = {
     imageFit?: "cover" | "contain";
 };
 
+export type SubmitResult = { ok: boolean; message?: string };
+export type SubmitInput = { answer?: string; file?: File };
+
 type Props = {
     missionType: "QUIZ" | "CAPTURE_VERIFY";
     themeCode: string;
@@ -34,9 +37,11 @@ type Props = {
     startRatios?: StartMethodRatio[];
     sampleKeyword?: string;
     productName?: string;
+    // 참여자 제출 (preview=false 인 랜딩 페이지에서 전달)
+    onSubmit?: (input: SubmitInput) => Promise<SubmitResult>;
 };
 
-export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots, preview, entryMethods, startRatios, sampleKeyword, productName }: Props) {
+export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots, preview, entryMethods, startRatios, sampleKeyword, productName, onSubmit }: Props) {
     const cfg: ThemeConfig = themeConfig ?? {};
     const tight = cfg.spacing === "tight";
     const isCardStack = cfg.layoutVariant === "card-stack";
@@ -166,9 +171,9 @@ export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots
                         variant={startButtonStyle}
                     />
                     {missionType === "QUIZ" ? (
-                        <QuizSubmitButton label={submitLabel} preview={preview} color={submitButtonColor} variant={submitButtonStyle} />
+                        <QuizSubmitButton label={submitLabel} preview={preview} color={submitButtonColor} variant={submitButtonStyle} onSubmit={onSubmit} />
                     ) : (
-                        <CaptureSubmitButton label={submitLabel} preview={preview} color={submitButtonColor} variant={submitButtonStyle} />
+                        <CaptureSubmitButton label={submitLabel} preview={preview} color={submitButtonColor} variant={submitButtonStyle} onSubmit={onSubmit} />
                     )}
                 </div>
             </div>
@@ -259,7 +264,10 @@ function StartMissionButton({ label, entryMethods, startRatios, sampleKeyword, p
     );
 }
 
-function QuizSubmitButton({ label, preview, color, variant }: { label: string; preview?: boolean; color?: string; variant?: "outline" | "solid" }) {
+function QuizSubmitButton({ label, preview, color, variant, onSubmit }: {
+    label: string; preview?: boolean; color?: string; variant?: "outline" | "solid";
+    onSubmit?: (input: SubmitInput) => Promise<SubmitResult>;
+}) {
     const [open, setOpen] = useState(false);
     const [answer, setAnswer] = useState("");
     const effectiveColor = color || "var(--mp-primary)";
@@ -275,16 +283,32 @@ function QuizSubmitButton({ label, preview, color, variant }: { label: string; p
                 {label}
             </button>
             {open && (
-                <AnswerBottomSheet answer={answer} setAnswer={setAnswer} onClose={() => setOpen(false)} preview={preview} submitColor={effectiveColor} />
+                <AnswerBottomSheet answer={answer} setAnswer={setAnswer} onClose={() => setOpen(false)} preview={preview} submitColor={effectiveColor} onSubmit={onSubmit} />
             )}
         </>
     );
 }
 
-function AnswerBottomSheet({ answer, setAnswer, onClose, preview, submitColor }: {
+function AnswerBottomSheet({ answer, setAnswer, onClose, preview, submitColor, onSubmit }: {
     answer: string; setAnswer: (v: string) => void; onClose: () => void; preview?: boolean; submitColor?: string;
+    onSubmit?: (input: SubmitInput) => Promise<SubmitResult>;
 }) {
     const sheetSubmitColor = submitColor || "var(--mp-primary)";
+    const [submitting, setSubmitting] = useState(false);
+    const [result, setResult] = useState<SubmitResult | null>(null);
+
+    const handleSubmit = async () => {
+        if (!answer || preview || !onSubmit) return;
+        setSubmitting(true);
+        setResult(null);
+        try {
+            const r = await onSubmit({ answer });
+            setResult(r);
+        } catch (e) {
+            setResult({ ok: false, message: e instanceof Error ? e.message : "제출 실패" });
+        } finally { setSubmitting(false); }
+    };
+
     return (
         <div className="fixed inset-0 z-50 flex items-end" style={{ animation: "mp-fade-in 0.18s ease" }}>
             <div className="absolute inset-0 bg-black/50" onClick={onClose} />
@@ -316,10 +340,16 @@ function AnswerBottomSheet({ answer, setAnswer, onClose, preview, submitColor }:
                         )}
                     </div>
                 </div>
-                <button type="button" disabled={!answer || preview}
+                {result && (
+                    <div className={`mx-5 mb-3 rounded-lg px-4 py-2.5 text-[13px] ${result.ok ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
+                        {result.message ?? (result.ok ? "참여가 확정되었습니다" : "검증에 실패했습니다")}
+                    </div>
+                )}
+                <button type="button" disabled={!answer || preview || submitting || result?.ok}
+                    onClick={handleSubmit}
                     className="w-full py-4 text-[15px] font-semibold text-white disabled:opacity-60"
                     style={{ background: sheetSubmitColor }}>
-                    정답 확인
+                    {submitting ? "확인 중..." : result?.ok ? "완료" : "정답 확인"}
                 </button>
             </div>
             <style>{`
@@ -330,19 +360,45 @@ function AnswerBottomSheet({ answer, setAnswer, onClose, preview, submitColor }:
     );
 }
 
-function CaptureSubmitButton({ label, preview, color, variant }: { label: string; preview?: boolean; color?: string; variant?: "outline" | "solid" }) {
+function CaptureSubmitButton({ label, preview, color, variant, onSubmit }: {
+    label: string; preview?: boolean; color?: string; variant?: "outline" | "solid";
+    onSubmit?: (input: SubmitInput) => Promise<SubmitResult>;
+}) {
     const [fileName, setFileName] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [result, setResult] = useState<SubmitResult | null>(null);
     const effectiveColor = color || "var(--mp-primary)";
     const isOutline = variant === "outline";
     const style: React.CSSProperties = isOutline
         ? { border: `1px solid ${effectiveColor}`, color: effectiveColor, borderRadius: "var(--mp-radius)", background: "transparent" }
         : { background: effectiveColor, color: "#fff", borderRadius: "var(--mp-radius)" };
+
+    const handleFile = async (f: File) => {
+        setFileName(f.name);
+        if (preview || !onSubmit) return;
+        setSubmitting(true);
+        setResult(null);
+        try {
+            const r = await onSubmit({ file: f });
+            setResult(r);
+        } catch (e) {
+            setResult({ ok: false, message: e instanceof Error ? e.message : "제출 실패" });
+        } finally { setSubmitting(false); }
+    };
+
     return (
-        <label className="flex-1 cursor-pointer rounded-lg py-3 text-center text-[14px] font-semibold"
-            style={style}>
-            {fileName ? `${fileName.slice(0, 14)}...` : label}
-            <input type="file" accept="image/*" className="hidden"
-                onChange={(e) => { const f = e.target.files?.[0]; if (f && !preview) setFileName(f.name); else if (f) setFileName(f.name); }} />
-        </label>
+        <div className="flex-1">
+            <label className="flex cursor-pointer justify-center rounded-lg py-3 text-center text-[14px] font-semibold"
+                style={style}>
+                {submitting ? "업로드 중..." : result?.ok ? "완료" : fileName ? `${fileName.slice(0, 14)}...` : label}
+                <input type="file" accept="image/*" className="hidden" disabled={submitting || result?.ok}
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+            </label>
+            {result && (
+                <div className={`mt-2 rounded-lg px-3 py-2 text-[12px] ${result.ok ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
+                    {result.message ?? (result.ok ? "참여가 확정되었습니다" : "검증에 실패했습니다")}
+                </div>
+            )}
+        </div>
     );
 }
