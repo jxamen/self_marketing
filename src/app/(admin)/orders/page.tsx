@@ -320,7 +320,7 @@ function OrdersContent() {
             {/* 테이블 */}
             <div className="rounded-xl border border-border bg-background">
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[1320px] text-[14px]">
+                    <table className="w-full min-w-[1590px] text-[14px]">
                         <thead>
                             <tr className="border-b border-border bg-background-secondary">
                                 <th className="w-10 px-3 py-3 text-center font-medium text-foreground-secondary">

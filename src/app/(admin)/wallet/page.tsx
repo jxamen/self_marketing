@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/utils/api-client";
 import { OrderDetailModal, useOrderDetailModal } from "@/components/common/OrderDetailModal";
+import { AllocationsModal, useAllocationsModal } from "@/components/common/AllocationsModal";
 import { ChargeDetailModal, useChargeDetailModal } from "@/components/common/ChargeDetailModal";
 
 const CLIENT_TYPE_LABELS: Record<string, string> = {
@@ -53,6 +54,7 @@ type Tab = "balances" | "ledger";
 export default function WalletPage() {
     const [tab, setTab] = useState<Tab>("ledger");
     const { orderId: detailOrderId, openOrderDetail, closeOrderDetail } = useOrderDetailModal();
+    const { orderId: allocOrderId, openAllocations, closeAllocations } = useAllocationsModal();
     const { chargeId: detailChargeId, openChargeDetail, closeChargeDetail } = useChargeDetailModal();
 
     // ─── 잔액 탭 state ───
@@ -474,7 +476,19 @@ export default function WalletPage() {
                     </div>
                 </div>
             )}
-            <OrderDetailModal orderId={detailOrderId} onClose={closeOrderDetail} />
+            <OrderDetailModal
+                orderId={detailOrderId}
+                onClose={closeOrderDetail}
+                onUpdated={() => fetchLedger(ledPagination.page)}
+                onOpenAllocations={openAllocations}
+            />
+            {allocOrderId && (
+                <AllocationsModal
+                    orderId={allocOrderId}
+                    onClose={closeAllocations}
+                    onChanged={() => fetchLedger(ledPagination.page)}
+                />
+            )}
             <ChargeDetailModal chargeId={detailChargeId} onClose={closeChargeDetail} onUpdated={() => fetchLedger(ledPagination.page)} readOnly />
         </div>
     );

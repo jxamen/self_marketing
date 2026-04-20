@@ -1,6 +1,6 @@
 import { eq, and, desc, count, sql, or, like, gte, lte } from "drizzle-orm";
 import { orders, orderFieldValues } from "@/lib/db/schema/orders";
-import { products, productTypes, productFields, productFieldGroups } from "@/lib/db/schema/products";
+import { products, productTypes, productFields, productFieldGroups, productSubTypes } from "@/lib/db/schema/products";
 import { users } from "@/lib/db/schema/auth";
 import type { Database } from "@/lib/db";
 import type { CreateOrderInput, UpdateOrderInput, OrderListQuery, CancelOrderInput } from "./order.types";
@@ -91,6 +91,8 @@ export class OrderService {
             this.db
                 .select({ cnt: count() })
                 .from(orders)
+                .leftJoin(products, eq(orders.productId, products.id))
+                .leftJoin(users, sql`${users.id} = CAST(${orders.clientId} AS INTEGER)`)
                 .where(where)
                 .get(),
         ]);
@@ -127,13 +129,20 @@ export class OrderService {
                 createdAt: orders.createdAt,
                 updatedAt: orders.updatedAt,
                 productType: productTypes.name,
+                productTypeCode: products.productType,
                 productTitle: products.title,
+                subTypeCode: products.subTypeCode,
+                subTypeName: productSubTypes.name,
                 clientName: users.name,
                 distributorName,
             })
             .from(orders)
             .leftJoin(products, eq(orders.productId, products.id))
             .leftJoin(productTypes, eq(products.productType, productTypes.code))
+            .leftJoin(productSubTypes, and(
+                eq(productSubTypes.productType, products.productType),
+                eq(productSubTypes.code, products.subTypeCode),
+            )!)
             .leftJoin(users, sql`${users.id} = CAST(${orders.clientId} AS INTEGER)`)
             .where(eq(orders.id, id))
             .get();

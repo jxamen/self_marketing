@@ -58,9 +58,19 @@ function isDirty(a: MediaAllocation, d: Draft): boolean {
 
 type MediaOption = { id: number; name: string; code: string; status: string };
 
+type OrderSummary = {
+    productType: string | null;
+    subTypeName: string | null;
+    subTypeCode: string | null;
+    clientName: string | null;
+    quantity: number;
+    fieldValues: { fieldKey: string; fieldValue: string }[];
+};
+
 export function AllocationsModal({ orderId, onClose, onChanged }: Props) {
     const [rows, setRows] = useState<MediaAllocation[]>([]);
     const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+    const [orderInfo, setOrderInfo] = useState<OrderSummary | null>(null);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState("");
     const [successMsg, setSuccessMsg] = useState("");
@@ -78,9 +88,10 @@ export function AllocationsModal({ orderId, onClose, onChanged }: Props) {
         setLoading(true);
         setErrorMsg("");
         try {
-            const [allocRes, mediaRes] = await Promise.all([
+            const [allocRes, mediaRes, orderRes] = await Promise.all([
                 apiFetch(`/api/v1/hq/orders/${orderId}/media-summary`),
                 apiFetch(`/api/v1/hq/media-sources?perPage=1000&status=active`),
+                apiFetch(`/api/v1/hq/orders/${orderId}`),
             ]);
             const json = await allocRes.json() as { data?: MediaAllocation[]; error?: { message: string } };
             if (!allocRes.ok) { setErrorMsg(json.error?.message ?? "로드 실패"); return; }
@@ -90,6 +101,9 @@ export function AllocationsModal({ orderId, onClose, onChanged }: Props) {
 
             const mediaJson = await mediaRes.json() as { data?: MediaOption[] };
             setAllMedia(mediaJson.data ?? []);
+
+            const orderJson = await orderRes.json() as { data?: OrderSummary };
+            if (orderJson.data) setOrderInfo(orderJson.data);
         } finally { setLoading(false); }
     }, [orderId]);
 
@@ -241,6 +255,9 @@ export function AllocationsModal({ orderId, onClose, onChanged }: Props) {
                 </div>
 
                 <div className="flex-1 overflow-auto px-5 py-4">
+                    {orderInfo && (
+                        <OrderSummaryHeader info={orderInfo} />
+                    )}
                     {errorMsg && <div className="mb-3 rounded-lg bg-error/10 px-4 py-2.5 text-[13px] text-error">{errorMsg}</div>}
                     {successMsg && <div className="mb-3 rounded-lg bg-success/10 px-4 py-2.5 text-[13px] text-success">{successMsg}</div>}
 
@@ -392,6 +409,48 @@ export function AllocationsModal({ orderId, onClose, onChanged }: Props) {
                     </div>
                 </div>
             )}
+        </div>
+    );
+}
+
+function OrderSummaryHeader({ info }: { info: OrderSummary }) {
+    const fv = new Map(info.fieldValues.map((f) => [f.fieldKey, f.fieldValue]));
+    const keyword = fv.get("keyword") ?? fv.get("search_keyword") ?? fv.get("place_name") ?? "-";
+    const dailyQtyRaw = fv.get("daily_qty");
+    const dailyQty = dailyQtyRaw ? Number(dailyQtyRaw) : 0;
+    const startDate = fv.get("start_date") ?? "";
+    const endDate = fv.get("end_date") ?? "";
+
+    // 총수량 ÷ 일수량 = 목표 일수 (총수량 달성에 필요한 일수)
+    const targetDays = dailyQty > 0 ? Math.ceil(info.quantity / dailyQty) : 0;
+
+    const dailyText = dailyQty > 0
+        ? `${dailyQty.toLocaleString()}${targetDays > 0 ? ` / ${targetDays}일` : ""}`
+        : "-";
+
+    const mmdd = (iso: string) => iso ? iso.slice(5) : "?";
+    const periodText = startDate || endDate ? `${mmdd(startDate)} - ${mmdd(endDate)}` : "-";
+
+    const items: { label: string; value: string }[] = [
+        { label: "상품 유형", value: info.productType ?? "-" },
+        { label: "세부유형", value: info.subTypeName ?? info.subTypeCode ?? "-" },
+        { label: "광고주", value: info.clientName ?? "-" },
+        { label: "키워드", value: keyword },
+        { label: "일수량", value: dailyText },
+        { label: "총수량", value: info.quantity.toLocaleString() },
+        { label: "기간", value: periodText },
+    ];
+
+    return (
+        <div className="mb-4 rounded-lg border border-border bg-background-secondary/40 px-4 py-3">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-7">
+                {items.map((it) => (
+                    <div key={it.label}>
+                        <div className="text-[11px] font-medium text-muted">{it.label}</div>
+                        <div className="mt-0.5 truncate text-[13px] text-heading" title={it.value}>{it.value}</div>
+                    </div>
+                ))}
+            </div>
         </div>
     );
 }
