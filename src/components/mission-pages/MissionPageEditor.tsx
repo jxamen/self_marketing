@@ -212,13 +212,6 @@ export function MissionPageEditor({ pageId }: Props) {
                             미리보기
                         </a>
                     )}
-                    {pageId && (
-                        <a href={`/m/__test__/${pageId}?test=1`} target="_blank" rel="noreferrer"
-                            className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-[14px] font-medium text-amber-800 hover:bg-amber-100"
-                            title="실제 랜딩 페이지 (제출·검증 UI 포함, 참여 기록 안 됨)">
-                            테스트 랜딩
-                        </a>
-                    )}
                     <button onClick={handleSave} disabled={saving}
                         className="rounded-lg bg-primary px-4 py-2 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                         {saving ? "저장 중..." : "저장"}

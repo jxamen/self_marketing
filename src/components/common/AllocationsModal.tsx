@@ -64,6 +64,7 @@ type OrderSummary = {
     subTypeCode: string | null;
     clientName: string | null;
     quantity: number;
+    missionPageId: number | null;
     fieldValues: { fieldKey: string; fieldValue: string }[];
 };
 
@@ -332,6 +333,18 @@ export function AllocationsModal({ orderId, onClose, onChanged }: Props) {
                                                 </td>
                                                 <td className="px-3 py-2 text-center">
                                                     <div className="flex items-center justify-center gap-1">
+                                                        {orderInfo?.missionPageId && a.mediaCode && (
+                                                            <a
+                                                                href={`/m/${encodeURIComponent(a.mediaCode)}/${orderInfo.missionPageId}?a=${a.allocationId}`}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                title={`실제 캠페인 랜딩 페이지 (매체 ${a.mediaCode}, allocation ${a.allocationId})`}
+                                                                className="rounded-md border border-border px-2 py-1 hover:bg-background-secondary"
+                                                                style={{ fontSize: 13 }}
+                                                            >
+                                                                랜딩
+                                                            </a>
+                                                        )}
                                                         <button onClick={() => setLogModal({
                                                             endpoint: `/api/v1/hq/allocations/${a.allocationId}/participations`,
                                                             title: `참여 로그 — ${a.mediaName ?? `매체 #${a.mediaId}`}`,

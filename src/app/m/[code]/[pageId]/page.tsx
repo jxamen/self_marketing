@@ -27,7 +27,6 @@ export default function LandingPage() {
     const allocationId = search.get("a");
     const externalUserKey = search.get("u");
     const externalTransactionId = search.get("t");
-    const testMode = search.get("test") === "1";
 
     const [ctx, setCtx] = useState<Context | null>(null);
     const [errorMsg, setErrorMsg] = useState("");
@@ -36,10 +35,7 @@ export default function LandingPage() {
     useEffect(() => {
         (async () => {
             try {
-                const qp = new URLSearchParams();
-                if (allocationId) qp.set("a", allocationId);
-                if (testMode) qp.set("test", "1");
-                const qs = qp.size > 0 ? `?${qp.toString()}` : "";
+                const qs = allocationId ? `?a=${encodeURIComponent(allocationId)}` : "";
                 const res = await fetch(`/api/v1/m/${encodeURIComponent(code)}/${encodeURIComponent(pageId)}${qs}`);
                 const json = await res.json() as { data?: Context; error?: { message: string } };
                 if (!res.ok) { setErrorMsg(json.error?.message ?? "미션을 불러올 수 없습니다"); return; }
@@ -48,7 +44,7 @@ export default function LandingPage() {
                 setErrorMsg("네트워크 오류");
             } finally { setLoading(false); }
         })();
-    }, [code, pageId, allocationId, testMode]);
+    }, [code, pageId, allocationId]);
 
     const handleSubmit = useCallback(async (input: SubmitInput): Promise<SubmitResult> => {
         if (!ctx?.allocation) {
@@ -64,17 +60,13 @@ export default function LandingPage() {
                     externalTransactionId: externalTransactionId || null,
                     answer: input.answer,
                     imageUploaded: !!input.file,
-                    testMode,
                 }),
             });
-            const json = await res.json() as { data?: { ok: boolean; pending?: boolean; reason?: string; testMode?: boolean }; error?: { message: string } };
+            const json = await res.json() as { data?: { ok: boolean; pending?: boolean; reason?: string }; error?: { message: string } };
             if (!res.ok) {
                 return { ok: false, message: json.error?.message ?? "제출 실패" };
             }
             const d = json.data!;
-            if (d.ok && d.testMode) {
-                return { ok: true, message: d.pending ? "테스트: 검수 대기 (실제 기록 안 됨)" : "테스트: 검증 통과 (실제 기록 안 됨)" };
-            }
             if (d.ok && d.pending) {
                 return { ok: true, message: "제출 완료 (검수 대기중)" };
             }
@@ -85,7 +77,7 @@ export default function LandingPage() {
         } catch {
             return { ok: false, message: "네트워크 오류" };
         }
-    }, [ctx, code, pageId, externalUserKey, externalTransactionId, testMode]);
+    }, [ctx, code, pageId, externalUserKey, externalTransactionId]);
 
     if (loading) {
         return <CenteredMessage text="로딩 중..." />;
@@ -99,11 +91,6 @@ export default function LandingPage() {
 
     return (
         <div className="min-h-screen bg-gray-50 py-6">
-            {testMode && (
-                <div className="mx-auto mb-3 max-w-md rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-center text-[12px] text-amber-800">
-                    🧪 테스트 모드 — 실제 참여 기록이 저장되지 않습니다.
-                </div>
-            )}
             <MissionPageRenderer
                 missionType={ctx.page.missionType}
                 themeCode={ctx.page.themeCode}

@@ -7,12 +7,11 @@ import { ok, errors, error } from "@/lib/utils/response";
 type Params = { params: Promise<{ code: string; pageId: string }> };
 
 const submitSchema = z.object({
-    allocationId: z.number().int().min(0),
+    allocationId: z.number().int().positive(),
     externalUserKey: z.string().max(200).nullable().optional(),
     externalTransactionId: z.string().max(200).nullable().optional(),
     answer: z.string().max(2000).optional(),
     imageUploaded: z.boolean().optional(),
-    testMode: z.boolean().optional(),
 });
 
 /**
@@ -43,7 +42,6 @@ export async function POST(req: NextRequest, { params }: Params) {
             externalTransactionId: input.externalTransactionId ?? null,
             ipAddress: ip,
             input: { answer: input.answer, imageUploaded: input.imageUploaded },
-            testMode: input.testMode,
         });
 
         return ok(result);

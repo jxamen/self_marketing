@@ -39,20 +39,12 @@ export type LandingContext = {
 export class MissionLandingService {
     constructor(private db: Database) {}
 
-    async resolveContext(
-        mediaCode: string,
-        pageId: number,
-        allocationId: number | null,
-        testMode: boolean = false,
-    ): Promise<LandingContext> {
-        // 테스트 모드: 매체/할당 검증 우회. 실제 데이터 변경은 submit 단계에서 추가 차단.
-        const media = testMode
-            ? { id: 0, code: "__test__", name: "테스트", status: "active" }
-            : await this.db.select({
-                id: mediaSources.id, code: mediaSources.code, name: mediaSources.name, status: mediaSources.status,
-            }).from(mediaSources).where(eq(mediaSources.code, mediaCode)).get();
+    async resolveContext(mediaCode: string, pageId: number, allocationId: number | null): Promise<LandingContext> {
+        const media = await this.db.select({
+            id: mediaSources.id, code: mediaSources.code, name: mediaSources.name, status: mediaSources.status,
+        }).from(mediaSources).where(eq(mediaSources.code, mediaCode)).get();
         if (!media) throw new MissionLandingError("MEDIA_NOT_FOUND", "매체를 찾을 수 없습니다");
-        if (!testMode && media.status !== "active") throw new MissionLandingError("MEDIA_INACTIVE", "비활성 매체입니다");
+        if (media.status !== "active") throw new MissionLandingError("MEDIA_INACTIVE", "비활성 매체입니다");
 
         const page = await this.db.select().from(missionPages).where(eq(missionPages.id, pageId)).get();
         if (!page) throw new MissionLandingError("PAGE_NOT_FOUND", "미션 페이지를 찾을 수 없습니다");
@@ -78,10 +70,7 @@ export class MissionLandingService {
 
         // allocation 선택적 검증: 주어졌다면 해당 매체 소속 + 활성 + 잔여 확인
         let allocationCtx: LandingContext["allocation"] = null;
-        if (testMode) {
-            // 테스트 모드에서는 allocation 검증 생략 (가상 값)
-            allocationCtx = { id: 0, remainingQuantity: 999 };
-        } else if (allocationId) {
+        if (allocationId) {
             const alloc = await this.db.select({
                 id: orderMediaAllocations.id,
                 mediaId: orderMediaAllocations.mediaId,
@@ -135,16 +124,9 @@ export class MissionLandingService {
         externalTransactionId: string | null;
         ipAddress: string | null;
         input: VerifyInput;
-        testMode?: boolean;
-    }): Promise<VerifyResult & { participationId?: number; testMode?: boolean }> {
-        const ctx = await this.resolveContext(params.mediaCode, params.pageId, params.allocationId, params.testMode ?? false);
+    }): Promise<VerifyResult & { participationId?: number }> {
+        const ctx = await this.resolveContext(params.mediaCode, params.pageId, params.allocationId);
         if (!ctx.allocation) throw new MissionLandingError("ALLOCATION_REQUIRED", "allocation 파라미터가 필요합니다");
-
-        // 테스트 모드: 검증만 실행하고 participation 은 기록하지 않음
-        if (params.testMode) {
-            const verifyResult = verifySubmission(ctx.page.verification, params.input);
-            return { ...verifyResult, testMode: true };
-        }
 
         const verifyResult = verifySubmission(ctx.page.verification, params.input);
         if (!verifyResult.ok) return verifyResult;

@@ -20,16 +20,14 @@ export async function GET(req: NextRequest, { params }: Params) {
             return errors.badRequest("pageId 형식 오류");
         }
 
-        const url = new URL(req.url);
-        const allocRaw = url.searchParams.get("a");
+        const allocRaw = new URL(req.url).searchParams.get("a");
         const allocationId = allocRaw ? Number(allocRaw) : null;
         if (allocRaw && (!Number.isFinite(allocationId) || (allocationId as number) <= 0)) {
             return errors.badRequest("a 파라미터 형식 오류");
         }
-        const testMode = url.searchParams.get("test") === "1";
 
         const svc = new MissionLandingService(db);
-        const ctx = await svc.resolveContext(code, pageIdNum, allocationId, testMode);
+        const ctx = await svc.resolveContext(code, pageIdNum, allocationId);
         return ok(ctx);
     } catch (e) {
         if (e instanceof MissionLandingError) return error(e.code, e.message, 400);

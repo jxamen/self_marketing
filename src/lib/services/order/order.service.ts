@@ -1,6 +1,7 @@
-import { eq, and, desc, count, sql, or, like, gte, lte } from "drizzle-orm";
+import { eq, and, desc, count, sql, or, like, gte, lte, ne } from "drizzle-orm";
 import { orders, orderFieldValues } from "@/lib/db/schema/orders";
 import { products, productTypes, productFields, productFieldGroups, productSubTypes } from "@/lib/db/schema/products";
+import { missionPages } from "@/lib/db/schema/mission-pages";
 import { users } from "@/lib/db/schema/auth";
 import type { Database } from "@/lib/db";
 import type { CreateOrderInput, UpdateOrderInput, OrderListQuery, CancelOrderInput } from "./order.types";
@@ -184,7 +185,24 @@ export class OrderService {
             .where(eq(productFieldGroups.productId, order.productId))
             .orderBy(productFieldGroups.sortOrder);
 
-        return { ...order, fieldValues, fieldDefs, fieldGroups };
+        // 상품 연결된 미션 페이지 — archived 제외, 최신 id 우선 (테스트 랜딩 링크용)
+        const missionPage = await this.db
+            .select({ id: missionPages.id, status: missionPages.status })
+            .from(missionPages)
+            .where(and(
+                eq(missionPages.productId, order.productId),
+                ne(missionPages.status, "archived"),
+            )!)
+            .orderBy(desc(missionPages.id))
+            .get();
+
+        return {
+            ...order,
+            fieldValues,
+            fieldDefs,
+            fieldGroups,
+            missionPageId: missionPage?.id ?? null,
+        };
     }
 
     // ─── 주문 생성 ───
