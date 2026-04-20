@@ -86,6 +86,7 @@ export default function MissionPagePreview() {
                         themeConfig={themeConfig}
                         slots={slots}
                         preview
+                        fixedBottom
                         entryMethods={entryMethods}
                         startRatios={startRatios}
                         sampleKeyword="맛집"

@@ -39,9 +39,11 @@ type Props = {
     productName?: string;
     // 참여자 제출 (preview=false 인 랜딩 페이지에서 전달)
     onSubmit?: (input: SubmitInput) => Promise<SubmitResult>;
+    // 하단 버튼 뷰포트 고정. 미지정 시 랜딩(!preview) 에서만 자동 적용.
+    fixedBottom?: boolean;
 };
 
-export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots, preview, entryMethods, startRatios, sampleKeyword, productName, onSubmit }: Props) {
+export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots, preview, entryMethods, startRatios, sampleKeyword, productName, onSubmit, fixedBottom }: Props) {
     const cfg: ThemeConfig = themeConfig ?? {};
     const tight = cfg.spacing === "tight";
     const isCardStack = cfg.layoutVariant === "card-stack";
@@ -71,12 +73,12 @@ export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots
     const submitButtonColor = typeof s.submitButtonColor === "string" && s.submitButtonColor ? s.submitButtonColor : "";
     const submitButtonStyle = typeof s.submitButtonStyle === "string" && s.submitButtonStyle === "outline" ? "outline" : "solid";
 
-    // 실제 랜딩(preview=false)은 화면 하단 고정 버튼. 편집기 미리보기 패널에서는 inline 유지.
-    const fixedBottom = !preview;
+    // 하단 버튼 고정 여부 — 명시된 값 우선, 없으면 랜딩(preview=false) 에서만 true.
+    const useFixedBottom = fixedBottom ?? !preview;
 
     return (
         <div style={style} className="mx-auto max-w-md" data-theme={themeCode}>
-            <div className={`flex flex-col ${tight ? "gap-2" : "gap-3"} ${fixedBottom ? "pb-[96px]" : ""}`}
+            <div className={`flex flex-col ${tight ? "gap-2" : "gap-3"} ${useFixedBottom ? "pb-[96px]" : ""}`}
                 style={{ background: "var(--mp-bg)" }}>
 
                 {/* ─ 브랜드 + 헤드라인 ─ */}
@@ -163,7 +165,7 @@ export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots
 
                 {/* ─ 하단 고정 버튼 영역 ─ */}
                 <div
-                    className={`flex gap-2 border-t p-4 ${fixedBottom ? "fixed bottom-0 left-0 right-0 z-40 mx-auto max-w-md" : "mt-2"}`}
+                    className={`flex gap-2 border-t p-4 ${useFixedBottom ? "fixed bottom-0 left-0 right-0 z-40 mx-auto max-w-md" : "mt-2"}`}
                     style={{ borderColor: "rgba(0,0,0,0.06)", background: "var(--mp-bg)" }}
                 >
                     <StartMissionButton

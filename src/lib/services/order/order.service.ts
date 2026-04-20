@@ -185,16 +185,25 @@ export class OrderService {
             .where(eq(productFieldGroups.productId, order.productId))
             .orderBy(productFieldGroups.sortOrder);
 
-        // 상품 연결된 미션 페이지 — archived 제외, 최신 id 우선 (테스트 랜딩 링크용)
+        // 상품 연결된 미션 페이지 우선. 없으면 product 미연결(null) 중 최신 (fallback).
         const missionPage = await this.db
-            .select({ id: missionPages.id, status: missionPages.status })
+            .select({ id: missionPages.id })
             .from(missionPages)
             .where(and(
                 eq(missionPages.productId, order.productId),
                 ne(missionPages.status, "archived"),
             )!)
             .orderBy(desc(missionPages.id))
-            .get();
+            .get()
+            ?? await this.db
+                .select({ id: missionPages.id })
+                .from(missionPages)
+                .where(and(
+                    sql`${missionPages.productId} IS NULL`,
+                    ne(missionPages.status, "archived"),
+                )!)
+                .orderBy(desc(missionPages.id))
+                .get();
 
         return {
             ...order,
