@@ -1,7 +1,7 @@
 import { eq, and } from "drizzle-orm";
 import { missionPages, missionPageThemes, missionPageTemplates } from "@/lib/db/schema/mission-pages";
 import { mediaSources } from "@/lib/db/schema/media";
-import { orderMediaAllocations, orders, mediaParticipations } from "@/lib/db/schema/orders";
+import { orderMediaAllocations, orders, orderFieldValues, mediaParticipations } from "@/lib/db/schema/orders";
 import type { Database } from "@/lib/db";
 import type { VerificationConfig } from "@/lib/validators/mission-page.validator";
 import { verifySubmission, type VerifyInput, type VerifyResult } from "@/lib/utils/mission-verification";
@@ -128,7 +128,18 @@ export class MissionLandingService {
         const ctx = await this.resolveContext(params.mediaCode, params.pageId, params.allocationId);
         if (!ctx.allocation) throw new MissionLandingError("ALLOCATION_REQUIRED", "allocation 파라미터가 필요합니다");
 
-        const verifyResult = verifySubmission(ctx.page.verification, params.input);
+        // 광고주가 주문 시 입력한 동적 필드값 → exact_text 검증의 정답 소스
+        const fvRows = await this.db.select({
+            fieldKey: orderFieldValues.fieldKey,
+            fieldValue: orderFieldValues.fieldValue,
+        })
+            .from(orderFieldValues)
+            .innerJoin(orderMediaAllocations, eq(orderFieldValues.orderId, orderMediaAllocations.orderId))
+            .where(eq(orderMediaAllocations.id, ctx.allocation.id));
+        const fieldValueMap: Record<string, string> = {};
+        for (const r of fvRows) fieldValueMap[r.fieldKey] = r.fieldValue;
+
+        const verifyResult = verifySubmission(ctx.page.verification, params.input, { orderFieldValues: fieldValueMap });
         if (!verifyResult.ok) return verifyResult;
 
         // 중복 거래 차단 (externalTransactionId 가 있을 때만)

@@ -3,7 +3,7 @@
 export type VerificationType = "exact_text" | "image_match" | "url_pattern";
 
 export type VerificationValue =
-    | { type: "exact_text"; answers: string[]; caseInsensitive: boolean; trim: boolean }
+    | { type: "exact_text"; sourceField: string; caseInsensitive: boolean; trim: boolean }
     | { type: "image_match"; referenceImageUrl: string | null; threshold: number }
     | { type: "url_pattern"; regex: string; flags: string };
 
@@ -16,13 +16,13 @@ type Props = {
 };
 
 const TYPE_OPTIONS: { code: VerificationType; label: string; description: string }[] = [
-    { code: "exact_text", label: "정답 문자열 매칭", description: "참여자가 입력한 텍스트가 미리 지정한 정답과 정확히 일치하는지 검증 (퀴즈)" },
+    { code: "exact_text", label: "정답 문자열 매칭", description: "주문의 동적 필드값(광고주가 주문 시 입력한 플레이스명·키워드 등)을 정답으로 사용해 참여자 입력과 비교" },
     { code: "image_match", label: "이미지 비교", description: "업로드 이미지를 참조 이미지와 비교 (Phase 3 이미지 서버 연동 전까지는 수동 검수)" },
     { code: "url_pattern", label: "URL 정규식 매칭", description: "참여자가 입력한 URL 이 정규식과 매칭되는지 검증" },
 ];
 
 function defaultFor(type: VerificationType, missionType: "QUIZ" | "CAPTURE_VERIFY"): VerificationValue {
-    if (type === "exact_text") return { type, answers: [""], caseInsensitive: true, trim: true };
+    if (type === "exact_text") return { type, sourceField: "", caseInsensitive: true, trim: true };
     if (type === "image_match") return { type, referenceImageUrl: null, threshold: 0.8 };
     // url_pattern — 기본 플레이스 저장 URL 패턴 예시
     void missionType;
@@ -79,48 +79,24 @@ function ExactTextEditor({ value, onChange }: {
     value: Extract<VerificationValue, { type: "exact_text" }>;
     onChange: (v: VerificationValue) => void;
 }) {
-    const setAnswer = (idx: number, text: string) => {
-        const next = [...value.answers];
-        next[idx] = text;
-        onChange({ ...value, answers: next });
-    };
-    const addAnswer = () => onChange({ ...value, answers: [...value.answers, ""] });
-    const removeAnswer = (idx: number) => {
-        if (value.answers.length <= 1) return;
-        onChange({ ...value, answers: value.answers.filter((_, i) => i !== idx) });
-    };
-
     return (
         <div className="rounded-xl border border-border bg-background p-5">
-            <h3 className="mb-3 text-[14px] font-semibold text-heading">정답 목록</h3>
-            <p className="mb-3 text-[12px] text-muted">여러 정답 중 하나와 일치하면 통과.</p>
-            <div className="space-y-2">
-                {value.answers.map((ans, i) => (
-                    <div key={i} className="flex gap-2">
-                        <input
-                            type="text"
-                            value={ans}
-                            onChange={(e) => setAnswer(i, e.target.value)}
-                            placeholder={`정답 ${i + 1}`}
-                            className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[14px] outline-none focus:border-primary"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => removeAnswer(i)}
-                            disabled={value.answers.length <= 1}
-                            className="rounded-md border border-border px-2 text-[12px] text-error hover:bg-error/10 disabled:opacity-40"
-                        >
-                            ✕
-                        </button>
-                    </div>
-                ))}
-                <button
-                    type="button"
-                    onClick={addAnswer}
-                    className="rounded-md border border-dashed border-border px-3 py-2 text-[12px] text-muted hover:border-primary hover:text-primary"
-                >
-                    + 정답 추가
-                </button>
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">정답 소스 필드</h3>
+            <p className="mb-3 text-[12px] text-muted">
+                광고주가 <strong>주문 시 입력한 동적 필드</strong> 중 어떤 값을 정답으로 사용할지 지정합니다.
+                예: 플레이스명 수집 필드 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">place_name</code>,
+                키워드 필드 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">search_keyword</code>.
+                런타임에 해당 주문의 필드값을 꺼내서 참여자 입력과 비교합니다.
+            </p>
+            <div>
+                <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">필드 키 (field_key)</label>
+                <input
+                    type="text"
+                    value={value.sourceField}
+                    onChange={(e) => onChange({ ...value, sourceField: e.target.value })}
+                    placeholder="place_name"
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary"
+                />
             </div>
             <div className="mt-4 flex flex-wrap gap-4">
                 <label className="flex items-center gap-2 text-[13px] text-foreground">

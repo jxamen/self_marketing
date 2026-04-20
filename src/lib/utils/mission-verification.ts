@@ -6,6 +6,11 @@ export type VerifyInput = {
     imageUploaded?: boolean;
 };
 
+export type VerifyContext = {
+    /** 주문의 order_field_values (fieldKey → fieldValue). exact_text 검증 시 sourceField 로 조회. */
+    orderFieldValues: Record<string, string>;
+};
+
 export type VerifyResult = {
     ok: boolean;
     /** image_match 는 즉시 자동 검증 불가 → pending 으로 저장해야 함 */
@@ -15,18 +20,26 @@ export type VerifyResult = {
 
 /**
  * verification_config 기반 자동 검증.
- * - exact_text: answer 문자열 비교
+ * - exact_text: sourceField 로 orderFieldValues 에서 정답을 읽어 answer 와 비교
  * - url_pattern: answer 를 URL 로 보고 regex 매칭
  * - image_match: 파일 업로드 사실 자체만 확인 (실제 유사도 비교는 Phase 3 이미지 서버) → pending
  * - null: 즉시 통과
  */
-export function verifySubmission(config: VerificationConfig | null | undefined, input: VerifyInput): VerifyResult {
+export function verifySubmission(
+    config: VerificationConfig | null | undefined,
+    input: VerifyInput,
+    ctx: VerifyContext,
+): VerifyResult {
     if (!config) return { ok: true };
 
     if (config.type === "exact_text") {
-        const ans = input.answer ?? "";
-        const prepared = prepare(ans, config.trim, config.caseInsensitive);
-        const match = config.answers.some((a) => prepare(a, config.trim, config.caseInsensitive) === prepared);
+        const expected = ctx.orderFieldValues[config.sourceField];
+        if (expected == null || expected === "") {
+            return { ok: false, reason: `주문에 '${config.sourceField}' 값이 없어 정답을 확인할 수 없습니다` };
+        }
+        const user = input.answer ?? "";
+        const match = prepare(user, config.trim, config.caseInsensitive)
+            === prepare(expected, config.trim, config.caseInsensitive);
         return match ? { ok: true } : { ok: false, reason: "정답이 일치하지 않습니다" };
     }
 

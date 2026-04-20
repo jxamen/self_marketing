@@ -7,7 +7,8 @@ const STATUSES = ["draft", "published", "archived"] as const;
 
 const exactTextConfigSchema = z.object({
     type: z.literal("exact_text"),
-    answers: z.array(z.string().min(1).max(200)).min(1).max(20),
+    /** 주문 field_key (order_field_values) 에서 정답을 읽어옴. 예: place_name, search_keyword */
+    sourceField: z.string().min(1).max(100),
     caseInsensitive: z.boolean().default(true),
     trim: z.boolean().default(true),
 });
