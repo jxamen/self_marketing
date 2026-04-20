@@ -38,8 +38,8 @@ const RULE_CATALOG = [
     {
         code: "field_list_contains",
         label: "리스트 항목 매칭",
-        description: "주문에 수집된 리스트 필드(주차장·명소) 중 하나에 입력이 매칭",
-        default: () => ({ fieldKey: "", caseInsensitive: true, trim: true, matchMode: "substring" }),
+        description: "주문에 수집된 리스트 필드(주차장·명소 카테고리들) 중 어느 항목에라도 입력 매칭. 여러 카테고리 선택 가능",
+        default: () => ({ fieldKeys: [], caseInsensitive: true, trim: true, matchMode: "substring" }),
     },
     {
         code: "url_contains_all",
@@ -182,17 +182,40 @@ function FieldExactEditor({ config, onChange, fields }: {
 function FieldListContainsEditor({ config, onChange, fields }: {
     config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void; fields: CatalogField[];
 }) {
-    const fieldKey = String(config.fieldKey ?? "");
+    const fieldKeys = Array.isArray(config.fieldKeys) ? (config.fieldKeys as string[]) : [];
     const matchMode = config.matchMode === "exact" ? "exact" : "substring";
     const caseInsensitive = config.caseInsensitive !== false;
     const trim = config.trim !== false;
+
+    const toggle = (key: string) => {
+        const next = fieldKeys.includes(key) ? fieldKeys.filter((k) => k !== key) : [...fieldKeys, key];
+        onChange({ fieldKeys: next });
+    };
+
     return (
         <div className="rounded-xl border border-border bg-background p-5">
-            <h3 className="mb-3 text-[14px] font-semibold text-heading">리스트 필드 선택</h3>
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">리스트 필드 선택 (복수 가능)</h3>
             <p className="mb-3 text-[12px] text-muted">
-                주문에 수집되는 리스트형 필드를 선택. 참여자 입력이 리스트 항목 중 하나와 매칭되면 통과.
+                매칭할 리스트 필드를 <strong>1개 이상</strong> 선택. 여러 카테고리 선택 시 union 으로 검사 —
+                참여자 입력이 선택된 리스트 중 어느 항목에라도 매칭되면 통과.<br />
+                예: 주차장 미션은 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">parking_lots</code> 1개 선택.
+                주변 명소 미션(4카테고리 랜덤 로테이션)은 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">nearby_*</code> 4개 모두 선택.
             </p>
-            <FieldSelector value={fieldKey} onChange={(v) => onChange({ fieldKey: v })} fields={fields} />
+            <div className="space-y-1.5">
+                {fields.length === 0 && <p className="text-[12px] text-muted">사용 가능한 리스트 필드가 없습니다</p>}
+                {fields.map((f) => {
+                    const checked = fieldKeys.includes(f.key);
+                    return (
+                        <label key={f.key} className="flex cursor-pointer items-start gap-2 rounded-md border border-border px-3 py-2 hover:border-primary/40">
+                            <input type="checkbox" checked={checked} onChange={() => toggle(f.key)} className="mt-0.5 accent-primary" />
+                            <div className="flex-1">
+                                <div className="text-[13px] text-foreground">{f.label} <code className="ml-1 rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px] text-muted">{f.key}</code></div>
+                                {f.description && <div className="text-[11px] text-muted">{f.description}</div>}
+                            </div>
+                        </label>
+                    );
+                })}
+            </div>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                     <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">매칭 방식</label>
