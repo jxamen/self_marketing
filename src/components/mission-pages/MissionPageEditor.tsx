@@ -7,8 +7,9 @@ import { MissionPageRenderer } from "./MissionPageRenderer";
 import { StartMethodTab, type StartMethodRatio } from "./StartMethodTab";
 import { SlotEditor, type SlotDef } from "./SlotEditor";
 import { ThemeOverridePanel } from "./ThemeOverridePanel";
+import { VerificationTab, type VerificationState } from "./VerificationTab";
 
-type EditorTab = "content" | "start-methods";
+type EditorTab = "content" | "start-methods" | "verification";
 
 type Template = {
     id: number; code: string; missionType: "QUIZ" | "CAPTURE_VERIFY";
@@ -26,6 +27,8 @@ type Page = {
     missionType: "QUIZ" | "CAPTURE_VERIFY"; title: string;
     slotsJson: string; themeOverrideJson: string | null;
     startMethodRatios: string | null;
+    verificationType: string | null;
+    verificationConfigJson: string | null;
     status: string; currentVersion: number;
     template?: Template | null; theme?: Theme | null;
 };
@@ -49,6 +52,7 @@ export function MissionPageEditor({ pageId }: Props) {
     const [successMsg, setSuccessMsg] = useState("");
     const [tab, setTab] = useState<EditorTab>("content");
     const [startMethodRatios, setStartMethodRatios] = useState<StartMethodRatio[]>([]);
+    const [verification, setVerification] = useState<VerificationState>(null);
 
     useEffect(() => {
         (async () => {
@@ -78,6 +82,9 @@ export function MissionPageEditor({ pageId }: Props) {
                         try {
                             setStartMethodRatios(p.startMethodRatios ? JSON.parse(p.startMethodRatios) as StartMethodRatio[] : []);
                         } catch { setStartMethodRatios([]); }
+                        try {
+                            setVerification(p.verificationConfigJson ? JSON.parse(p.verificationConfigJson) as VerificationState : null);
+                        } catch { setVerification(null); }
                     }
                 } else {
                     const firstTpl = (tplJson.data ?? []).find((t) => t.missionType === "QUIZ");
@@ -153,7 +160,7 @@ export function MissionPageEditor({ pageId }: Props) {
             if (pageId) {
                 const res = await apiFetch(`/api/v1/hq/mission-pages/${pageId}`, {
                     method: "PATCH",
-                    body: JSON.stringify({ themeCode, title, slots, themeOverride: cleanOverride, startMethodRatios: ratiosPayload }),
+                    body: JSON.stringify({ themeCode, title, slots, themeOverride: cleanOverride, startMethodRatios: ratiosPayload, verification }),
                 });
                 if (!res.ok) {
                     const j = await res.json() as { error?: { message: string } };
@@ -164,7 +171,7 @@ export function MissionPageEditor({ pageId }: Props) {
             } else {
                 const res = await apiFetch(`/api/v1/hq/mission-pages`, {
                     method: "POST",
-                    body: JSON.stringify({ templateCode, themeCode, title, slots, themeOverride: cleanOverride, startMethodRatios: ratiosPayload }),
+                    body: JSON.stringify({ templateCode, themeCode, title, slots, themeOverride: cleanOverride, startMethodRatios: ratiosPayload, verification }),
                 });
                 const json = await res.json() as { data?: { id: number }; error?: { message: string } };
                 if (!res.ok) { setErrorMsg(json.error?.message ?? "생성 실패"); return; }
@@ -221,6 +228,7 @@ export function MissionPageEditor({ pageId }: Props) {
             <div className="mb-5 flex flex-wrap gap-1 border-b border-border">
                 {([
                     ["content", "콘텐츠"],
+                    ["verification", "정답 설정"],
                     ["start-methods", "미션 시작 방식"],
                 ] as const).map(([key, label]) => (
                     <button key={key} type="button" onClick={() => setTab(key)}
@@ -241,6 +249,10 @@ export function MissionPageEditor({ pageId }: Props) {
                 <div className="rounded-xl border border-border bg-background-secondary p-8 text-center text-[13px] text-muted">
                     미션 페이지를 먼저 저장하면 시작 방식을 설정할 수 있습니다.
                 </div>
+            )}
+
+            {tab === "verification" && (
+                <VerificationTab value={verification} onChange={setVerification} missionType={missionType} />
             )}
 
             {tab === "content" && (

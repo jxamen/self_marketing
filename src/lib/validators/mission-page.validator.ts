@@ -3,6 +3,35 @@ import { z } from "zod";
 const MISSION_TYPES = ["QUIZ", "CAPTURE_VERIFY"] as const;
 const STATUSES = ["draft", "published", "archived"] as const;
 
+// ─── 참여자 입력 검증 설정 ───
+
+const exactTextConfigSchema = z.object({
+    type: z.literal("exact_text"),
+    answers: z.array(z.string().min(1).max(200)).min(1).max(20),
+    caseInsensitive: z.boolean().default(true),
+    trim: z.boolean().default(true),
+});
+
+const imageMatchConfigSchema = z.object({
+    type: z.literal("image_match"),
+    referenceImageUrl: z.string().url().max(500).nullable().optional(),
+    threshold: z.number().min(0).max(1).default(0.8),
+});
+
+const urlPatternConfigSchema = z.object({
+    type: z.literal("url_pattern"),
+    regex: z.string().min(1).max(500),
+    flags: z.string().max(10).optional(),
+});
+
+export const verificationConfigSchema = z.discriminatedUnion("type", [
+    exactTextConfigSchema,
+    imageMatchConfigSchema,
+    urlPatternConfigSchema,
+]).nullable().optional();
+
+export type VerificationConfig = NonNullable<z.infer<typeof verificationConfigSchema>>;
+
 const startMethodRatioSchema = z.object({
     methodCode: z.string().min(1).max(100),
     weight: z.number().int().min(0).max(100),
@@ -35,6 +64,7 @@ export const createMissionPageSchema = z.object({
     slots: z.record(z.string(), z.unknown()).default({}),
     themeOverride: z.record(z.string(), z.unknown()).nullable().optional(),
     startMethodRatios: startMethodRatiosSchema,
+    verification: verificationConfigSchema,
 });
 
 export const updateMissionPageSchema = z.object({
@@ -44,6 +74,7 @@ export const updateMissionPageSchema = z.object({
     slots: z.record(z.string(), z.unknown()).optional(),
     themeOverride: z.record(z.string(), z.unknown()).nullable().optional(),
     startMethodRatios: startMethodRatiosSchema,
+    verification: verificationConfigSchema,
 });
 
 export const publishMissionPageSchema = z.object({

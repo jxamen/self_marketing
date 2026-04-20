@@ -16,6 +16,15 @@ import { sql } from "drizzle-orm";
 export const MISSION_TYPES = ["QUIZ", "CAPTURE_VERIFY"] as const;
 export type MissionType = (typeof MISSION_TYPES)[number];
 
+/**
+ * 참여자 입력 검증 타입.
+ *  - exact_text: 정답 문자열 매칭 (대소문자·공백 옵션). config: { answers: string[], caseInsensitive?: boolean, trim?: boolean }
+ *  - image_match: 업로드 이미지와 참조 이미지 유사도 비교 (Phase 3 이미지 서버 연동 전까지는 수동 검수). config: { referenceImageUrl?: string, threshold?: number }
+ *  - url_pattern: 입력 URL 의 정규식 매칭. config: { regex: string, flags?: string }
+ */
+export const VERIFICATION_TYPES = ["exact_text", "image_match", "url_pattern"] as const;
+export type VerificationType = (typeof VERIFICATION_TYPES)[number];
+
 /** 미션 타입 × 템플릿 정의 (슬롯 스키마 보유) */
 export const missionPageTemplates = sqliteTable("mission_page_templates", {
     id: integer("id").primaryKey({ autoIncrement: true }),
@@ -75,6 +84,9 @@ export const missionPages = sqliteTable("mission_pages", {
     // 미션 시작 방식 가중치 + fallback URL 오버라이드 (JSON)
     // [{methodCode, weight, fallbackUrl?}]
     startMethodRatios: text("start_method_ratios"),
+    // 참여자 입력 검증 — 타입 + 타입별 config (JSON)
+    verificationType: text("verification_type"),
+    verificationConfigJson: text("verification_config_json"),
     status: text("status").notNull().default("draft"),
     currentVersion: integer("current_version").notNull().default(0),
     publishedAt: text("published_at"),
