@@ -71,9 +71,12 @@ export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots
     const submitButtonColor = typeof s.submitButtonColor === "string" && s.submitButtonColor ? s.submitButtonColor : "";
     const submitButtonStyle = typeof s.submitButtonStyle === "string" && s.submitButtonStyle === "outline" ? "outline" : "solid";
 
+    // 실제 랜딩(preview=false)은 화면 하단 고정 버튼. 편집기 미리보기 패널에서는 inline 유지.
+    const fixedBottom = !preview;
+
     return (
         <div style={style} className="mx-auto max-w-md" data-theme={themeCode}>
-            <div className={`flex flex-col ${tight ? "gap-2" : "gap-3"}`}
+            <div className={`flex flex-col ${tight ? "gap-2" : "gap-3"} ${fixedBottom ? "pb-[96px]" : ""}`}
                 style={{ background: "var(--mp-bg)" }}>
 
                 {/* ─ 브랜드 + 헤드라인 ─ */}
@@ -159,7 +162,10 @@ export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots
                 )}
 
                 {/* ─ 하단 고정 버튼 영역 ─ */}
-                <div className="mt-2 flex gap-2 border-t p-4" style={{ borderColor: "rgba(0,0,0,0.06)", background: "var(--mp-bg)" }}>
+                <div
+                    className={`flex gap-2 border-t p-4 ${fixedBottom ? "fixed bottom-0 left-0 right-0 z-40 mx-auto max-w-md" : "mt-2"}`}
+                    style={{ borderColor: "rgba(0,0,0,0.06)", background: "var(--mp-bg)" }}
+                >
                     <StartMissionButton
                         label={startLabel}
                         entryMethods={entryMethods}
