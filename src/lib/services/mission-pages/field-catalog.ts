@@ -23,34 +23,12 @@ export type CatalogField = {
 /**
  * 네이밍 규칙:
  *  - 플레이스 수집: place_* (단일) / parking_lots (리스트)
- *  - 주변 명소 퀴즈 (카테고리별 고정 5개): nearby_{category}{1..5}
+ *  - 주변 명소 (카테고리별 리스트): nearby_{category} = 수집된 5개 이름 배열
  *    category: hobby(취미/맛집), cafe(카페), tourist(관광), park(공원)
- *  - 광고주 입력: search_keyword, keyword 등 (수집과 별개, 주문 폼에서 입력)
+ *    → 어떤 순위를 물어보든 "5개 중 하나" 매칭이 맞으면 통과 → field_list_contains 규칙 사용
+ *  - 광고주 입력: search_keyword, keyword (수집과 별개, 주문 폼에서 입력)
  *  - 인기 키워드(popular_topic) 는 검색창 query/oquery 주입용 — 검증 카탈로그 제외
  */
-
-/** 주변 명소 카테고리 — 각 5개 고정 */
-const NEARBY_CATEGORIES = [
-    { key: "hobby", label: "취미/맛집" },
-    { key: "cafe", label: "카페" },
-    { key: "tourist", label: "관광" },
-    { key: "park", label: "공원" },
-] as const;
-
-function nearbyFields(): CatalogField[] {
-    const out: CatalogField[] = [];
-    for (const cat of NEARBY_CATEGORIES) {
-        for (let i = 1; i <= 5; i++) {
-            out.push({
-                key: `nearby_${cat.key}${i}`,
-                label: `주변 ${cat.label} ${i}위`,
-                kind: "scalar",
-                description: `주변 ${cat.label} 카테고리의 ${i}번째 명소명 (퀴즈 정답 소스)`,
-            });
-        }
-    }
-    return out;
-}
 
 export const PLACE_COLLECTION_FIELDS: CatalogField[] = [
     // ─── 플레이스 기본 정보 (네이버 플레이스 수집) ───
@@ -68,8 +46,11 @@ export const PLACE_COLLECTION_FIELDS: CatalogField[] = [
     // ─── 주차장 (리스트) ───
     { key: "parking_lots", label: "주차장 목록", kind: "list", description: "플레이스 주변 주차장 이름 배열 (placeDetail.parkingLots 수집)" },
 
-    // ─── 주변 명소 퀴즈 정답 (카테고리 × 1~5위) ───
-    ...nearbyFields(),
+    // ─── 주변 명소 퀴즈 정답 — 카테고리별 리스트 (수집 순서와 참여자 시점 순서가 달라 5개 중 하나라도 맞으면 통과) ───
+    { key: "nearby_hobby", label: "주변 취미/맛집 목록", kind: "list", description: "반경 50m 취미·맛집 5개. field_list_contains 로 '5개 중 하나 매칭' 검증" },
+    { key: "nearby_cafe", label: "주변 카페 목록", kind: "list", description: "반경 90m 카페 5개 (tag=90002)" },
+    { key: "nearby_tourist", label: "주변 관광 목록", kind: "list", description: "반경 100m 관광지 5개" },
+    { key: "nearby_park", label: "주변 공원 목록", kind: "list", description: "반경 100m 공원 5개 (tag=100010)" },
 
     // ─── 광고주 입력 (주문 폼) ───
     { key: "search_keyword", label: "검색 키워드 (광고주 입력)", kind: "scalar", description: "주문 시 광고주가 지정한 검색어" },
