@@ -41,11 +41,11 @@ type Props = {
     onSubmit?: (input: SubmitInput) => Promise<SubmitResult>;
     // 하단 버튼 뷰포트 고정. 미지정 시 랜딩(!preview) 에서만 자동 적용.
     fixedBottom?: boolean;
-    // 검증 타입 (제출 UI 결정용). image_match → 파일 업로드, 그 외 → 텍스트 입력.
-    verificationType?: "exact_text" | "image_match" | "url_pattern" | null;
+    // 검증 규칙이 요구하는 입력 타입. image → 파일 업로드, url/text → 텍스트 입력. null = 규칙 미설정.
+    verificationInputType?: "text" | "url" | "image" | null;
 };
 
-export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots, preview, entryMethods, startRatios, sampleKeyword, productName, onSubmit, fixedBottom, verificationType }: Props) {
+export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots, preview, entryMethods, startRatios, sampleKeyword, productName, onSubmit, fixedBottom, verificationInputType }: Props) {
     const cfg: ThemeConfig = themeConfig ?? {};
     const tight = cfg.spacing === "tight";
     const isCardStack = cfg.layoutVariant === "card-stack";
@@ -181,10 +181,10 @@ export function MissionPageRenderer({ missionType, themeCode, themeConfig, slots
                         variant={startButtonStyle}
                     />
                     {(() => {
-                        // 검증 타입 명시: image_match → 파일 업로드, exact_text/url_pattern → 텍스트 입력
-                        // 미지정(null): missionType 기반 기본 (QUIZ=텍스트, CAPTURE_VERIFY=파일)
-                        const useCapture = verificationType === "image_match"
-                            || (verificationType == null && missionType === "CAPTURE_VERIFY");
+                        // verificationInputType 우선, 미지정 시 missionType 기본.
+                        // image → 파일 업로드. text/url → 텍스트 입력(QuizSubmitButton).
+                        const useCapture = verificationInputType === "image"
+                            || (verificationInputType == null && missionType === "CAPTURE_VERIFY");
                         return useCapture
                             ? <CaptureSubmitButton label={submitLabel} preview={preview} color={submitButtonColor} variant={submitButtonStyle} onSubmit={onSubmit} />
                             : <QuizSubmitButton label={submitLabel} preview={preview} color={submitButtonColor} variant={submitButtonStyle} onSubmit={onSubmit} />;

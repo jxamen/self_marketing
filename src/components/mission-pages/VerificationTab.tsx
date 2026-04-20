@@ -1,66 +1,94 @@
 "use client";
 
-export type VerificationType = "exact_text" | "image_match" | "url_pattern";
+/**
+ * 검증 설정 탭 — 규칙 레지스트리 기반.
+ * 신규 규칙 추가 시:
+ *  1) server: src/lib/services/mission-pages/verification-rules/<code>.ts 모듈 작성
+ *  2) client: 이 파일의 EDITORS 맵에 <code> → React 컴포넌트 등록
+ */
 
-export type VerificationValue =
-    | { type: "exact_text"; sourceField: string; caseInsensitive: boolean; trim: boolean }
-    | { type: "image_match"; referenceImageUrl: string | null; threshold: number }
-    | { type: "url_pattern"; regex: string; flags: string };
+import { useState } from "react";
 
-export type VerificationState = VerificationValue | null;
+export type VerificationState = {
+    code: string;
+    config: Record<string, unknown>;
+} | null;
 
 type Props = {
     value: VerificationState;
     onChange: (next: VerificationState) => void;
-    missionType: "QUIZ" | "CAPTURE_VERIFY";
 };
 
-const TYPE_OPTIONS: { code: VerificationType; label: string; description: string }[] = [
-    { code: "exact_text", label: "정답 문자열 매칭", description: "주문의 동적 필드값(광고주가 주문 시 입력한 플레이스명·키워드 등)을 정답으로 사용해 참여자 입력과 비교" },
-    { code: "image_match", label: "이미지 비교", description: "업로드 이미지를 참조 이미지와 비교 (Phase 3 이미지 서버 연동 전까지는 수동 검수)" },
-    { code: "url_pattern", label: "URL 정규식 매칭", description: "참여자가 입력한 URL 이 정규식과 매칭되는지 검증" },
-];
+// ─── 규칙 카탈로그 (server 의 verification-rules/index.ts 와 sync) ───
+const RULE_CATALOG = [
+    {
+        code: "field_exact",
+        label: "필드 완전 일치",
+        description: "주문에 수집된 단일 필드(전화번호·주소 등)와 참여자 입력이 정확히 일치",
+        default: () => ({ fieldKey: "", caseInsensitive: false, trim: true }),
+    },
+    {
+        code: "field_list_contains",
+        label: "리스트 항목 매칭",
+        description: "주문에 수집된 리스트 필드(주차장·명소) 중 하나에 입력이 매칭",
+        default: () => ({ fieldKey: "", caseInsensitive: true, trim: true, matchMode: "substring" }),
+    },
+    {
+        code: "url_contains_all",
+        label: "URL 다중 토큰 포함",
+        description: "참여자 URL 에 지정 토큰(고정 문자 + 주문 필드값) 모두 포함",
+        default: () => ({ tokens: [{ kind: "literal", value: "" }], caseInsensitive: true }),
+    },
+    {
+        code: "image_upload",
+        label: "이미지 업로드 검증",
+        description: "캡쳐 이미지를 외부 검증 서버로 전송해 즉시 판정. 서버 URL 미설정 시 수동 검수 대기",
+        default: () => ({ verifyEndpoint: null, hmacSecret: null, timeoutSec: 15 }),
+    },
+] as const;
 
-function defaultFor(type: VerificationType, missionType: "QUIZ" | "CAPTURE_VERIFY"): VerificationValue {
-    if (type === "exact_text") return { type, sourceField: "", caseInsensitive: true, trim: true };
-    if (type === "image_match") return { type, referenceImageUrl: null, threshold: 0.8 };
-    // url_pattern — 기본 플레이스 저장 URL 패턴 예시
-    void missionType;
-    return { type, regex: "", flags: "i" };
-}
+type RuleCode = (typeof RULE_CATALOG)[number]["code"];
 
-export function VerificationTab({ value, onChange, missionType }: Props) {
-    const current = value;
-    const type = current?.type ?? null;
+export function VerificationTab({ value, onChange }: Props) {
+    const currentCode = value?.code ?? null;
+    const currentConfig = value?.config ?? {};
 
-    const selectType = (t: VerificationType | null) => {
-        if (t === null) { onChange(null); return; }
-        if (current?.type === t) return;
-        onChange(defaultFor(t, missionType));
+    const selectRule = (code: RuleCode | null) => {
+        if (code === null) { onChange(null); return; }
+        if (currentCode === code) return;
+        const def = RULE_CATALOG.find((r) => r.code === code)!;
+        onChange({ code, config: def.default() });
+    };
+
+    const updateConfig = (patch: Record<string, unknown>) => {
+        if (!value) return;
+        onChange({ code: value.code, config: { ...value.config, ...patch } });
     };
 
     return (
         <div className="space-y-4">
             <div className="rounded-xl border border-border bg-background p-5">
-                <h2 className="mb-3 text-[14px] font-semibold text-heading">검증 타입</h2>
+                <h2 className="mb-3 text-[14px] font-semibold text-heading">검증 규칙</h2>
                 <p className="mb-4 text-[12px] text-muted">
-                    참여자가 제출한 내용을 어떻게 검증할지 선택합니다. 설정 없음이면 참여 기록만 하고 검증은 생략됩니다.
+                    참여자가 제출한 내용을 어떻게 검증할지 선택합니다. <strong>정답 데이터는 주문 시점에
+                    자동 수집된 값 (주변 명소·주차장·전화번호 등)</strong> 에서 가져옵니다.
+                    여기서는 &ldquo;어떤 규칙으로 비교할지&rdquo; 만 설정합니다.
                 </p>
                 <div className="space-y-2">
                     <label className="flex items-center gap-2">
-                        <input type="radio" checked={type === null} onChange={() => selectType(null)} className="accent-primary" />
+                        <input type="radio" checked={currentCode === null} onChange={() => selectRule(null)} className="accent-primary" />
                         <span className="text-[14px] text-foreground">검증 없음 (제출 즉시 확정)</span>
                     </label>
-                    {TYPE_OPTIONS.map((opt) => (
+                    {RULE_CATALOG.map((opt) => (
                         <label key={opt.code} className="flex cursor-pointer items-start gap-2 rounded-lg border border-border p-3 hover:border-primary/40">
                             <input
                                 type="radio"
-                                checked={type === opt.code}
-                                onChange={() => selectType(opt.code)}
+                                checked={currentCode === opt.code}
+                                onChange={() => selectRule(opt.code)}
                                 className="mt-0.5 accent-primary"
                             />
                             <div className="flex-1">
-                                <div className="text-[14px] font-medium text-heading">{opt.label}</div>
+                                <div className="text-[14px] font-medium text-heading">{opt.label} <code className="ml-1 rounded bg-background-secondary px-1 py-0.5 text-[11px] font-mono text-muted">{opt.code}</code></div>
                                 <div className="text-[12px] text-muted">{opt.description}</div>
                             </div>
                         </label>
@@ -68,53 +96,34 @@ export function VerificationTab({ value, onChange, missionType }: Props) {
                 </div>
             </div>
 
-            {current?.type === "exact_text" && <ExactTextEditor value={current} onChange={onChange} />}
-            {current?.type === "image_match" && <ImageMatchEditor value={current} onChange={onChange} />}
-            {current?.type === "url_pattern" && <UrlPatternEditor value={current} onChange={onChange} />}
+            {currentCode === "field_exact" && <FieldExactEditor config={currentConfig} onChange={updateConfig} />}
+            {currentCode === "field_list_contains" && <FieldListContainsEditor config={currentConfig} onChange={updateConfig} />}
+            {currentCode === "url_contains_all" && <UrlContainsAllEditor config={currentConfig} onChange={updateConfig} />}
+            {currentCode === "image_upload" && <ImageUploadEditor config={currentConfig} onChange={updateConfig} />}
         </div>
     );
 }
 
-function ExactTextEditor({ value, onChange }: {
-    value: Extract<VerificationValue, { type: "exact_text" }>;
-    onChange: (v: VerificationValue) => void;
-}) {
+// ─── 규칙별 편집기 ───
+
+function FieldExactEditor({ config, onChange }: { config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void }) {
+    const fieldKey = String(config.fieldKey ?? "");
+    const caseInsensitive = !!config.caseInsensitive;
+    const trim = config.trim !== false;
     return (
         <div className="rounded-xl border border-border bg-background p-5">
-            <h3 className="mb-3 text-[14px] font-semibold text-heading">정답 소스 필드</h3>
-            <p className="mb-3 text-[12px] text-muted">
-                광고주가 <strong>주문 시 입력한 동적 필드</strong> 중 어떤 값을 정답으로 사용할지 지정합니다.
-                예: 플레이스명 수집 필드 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">place_name</code>,
-                키워드 필드 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">search_keyword</code>.
-                런타임에 해당 주문의 필드값을 꺼내서 참여자 입력과 비교합니다.
-            </p>
-            <div>
-                <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">필드 키 (field_key)</label>
-                <input
-                    type="text"
-                    value={value.sourceField}
-                    onChange={(e) => onChange({ ...value, sourceField: e.target.value })}
-                    placeholder="place_name"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary"
-                />
-            </div>
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">필드 키</h3>
+            <p className="mb-3 text-[12px] text-muted">주문 수집 필드명 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">place_tel</code>, <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">place_addr</code>)</p>
+            <input type="text" value={fieldKey} onChange={(e) => onChange({ fieldKey: e.target.value })}
+                placeholder="place_tel"
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary" />
             <div className="mt-4 flex flex-wrap gap-4">
                 <label className="flex items-center gap-2 text-[13px] text-foreground">
-                    <input
-                        type="checkbox"
-                        checked={value.caseInsensitive}
-                        onChange={(e) => onChange({ ...value, caseInsensitive: e.target.checked })}
-                        className="accent-primary"
-                    />
+                    <input type="checkbox" checked={caseInsensitive} onChange={(e) => onChange({ caseInsensitive: e.target.checked })} className="accent-primary" />
                     대소문자 무시
                 </label>
                 <label className="flex items-center gap-2 text-[13px] text-foreground">
-                    <input
-                        type="checkbox"
-                        checked={value.trim}
-                        onChange={(e) => onChange({ ...value, trim: e.target.checked })}
-                        className="accent-primary"
-                    />
+                    <input type="checkbox" checked={trim} onChange={(e) => onChange({ trim: e.target.checked })} className="accent-primary" />
                     앞뒤 공백 제거
                 </label>
             </div>
@@ -122,88 +131,139 @@ function ExactTextEditor({ value, onChange }: {
     );
 }
 
-function ImageMatchEditor({ value, onChange }: {
-    value: Extract<VerificationValue, { type: "image_match" }>;
-    onChange: (v: VerificationValue) => void;
-}) {
+function FieldListContainsEditor({ config, onChange }: { config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void }) {
+    const fieldKey = String(config.fieldKey ?? "");
+    const matchMode = config.matchMode === "exact" ? "exact" : "substring";
+    const caseInsensitive = config.caseInsensitive !== false;
+    const trim = config.trim !== false;
     return (
         <div className="rounded-xl border border-border bg-background p-5">
-            <h3 className="mb-3 text-[14px] font-semibold text-heading">이미지 비교 설정</h3>
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">리스트 필드 키</h3>
             <p className="mb-3 text-[12px] text-muted">
-                참조 이미지가 있으면 업로드 이미지와 유사도를 비교합니다. Phase 3 이미지 서버 연동 전까지는 <span className="text-error">수동 검수</span> 대기 상태로 기록됩니다.
+                리스트(JSON 배열) 로 저장된 주문 필드 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">parking_lots</code>, <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">nearby_places</code>). 참여자 입력이 리스트 항목 중 하나와 매칭되면 통과.
             </p>
-            <div className="space-y-3">
+            <input type="text" value={fieldKey} onChange={(e) => onChange({ fieldKey: e.target.value })}
+                placeholder="parking_lots"
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary" />
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                    <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">참조 이미지 URL</label>
-                    <input
-                        type="url"
-                        value={value.referenceImageUrl ?? ""}
-                        onChange={(e) => onChange({ ...value, referenceImageUrl: e.target.value || null })}
-                        placeholder="https://example.com/reference.png"
-                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] outline-none focus:border-primary"
-                    />
+                    <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">매칭 방식</label>
+                    <select value={matchMode} onChange={(e) => onChange({ matchMode: e.target.value })}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] outline-none focus:border-primary">
+                        <option value="substring">substring (포함)</option>
+                        <option value="exact">exact (완전 일치)</option>
+                    </select>
                 </div>
-                <div>
-                    <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">
-                        통과 임계값: <span className="tabular-nums">{value.threshold.toFixed(2)}</span>
+                <div className="flex items-end gap-3 text-[13px] text-foreground">
+                    <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={caseInsensitive} onChange={(e) => onChange({ caseInsensitive: e.target.checked })} className="accent-primary" />
+                        대소문자 무시
                     </label>
-                    <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={value.threshold}
-                        onChange={(e) => onChange({ ...value, threshold: Number(e.target.value) })}
-                        className="w-full accent-primary"
-                    />
-                    <p className="mt-1 text-[11px] text-muted">0 = 모든 이미지 통과, 1 = 완전 일치만 통과</p>
+                    <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={trim} onChange={(e) => onChange({ trim: e.target.checked })} className="accent-primary" />
+                        공백 제거
+                    </label>
                 </div>
             </div>
         </div>
     );
 }
 
-function UrlPatternEditor({ value, onChange }: {
-    value: Extract<VerificationValue, { type: "url_pattern" }>;
-    onChange: (v: VerificationValue) => void;
-}) {
-    let regexValid = true;
-    let regexError = "";
-    try {
-        if (value.regex) new RegExp(value.regex, value.flags || undefined);
-    } catch (e) {
-        regexValid = false;
-        regexError = e instanceof Error ? e.message : "잘못된 정규식";
-    }
+type Token = { kind: "literal"; value: string } | { kind: "field"; key: string };
+
+function UrlContainsAllEditor({ config, onChange }: { config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void }) {
+    const tokens = (Array.isArray(config.tokens) ? config.tokens : []) as Token[];
+    const caseInsensitive = config.caseInsensitive !== false;
+
+    const update = (next: Token[]) => onChange({ tokens: next });
+    const addLiteral = () => update([...tokens, { kind: "literal", value: "" }]);
+    const addField = () => update([...tokens, { kind: "field", key: "" }]);
+    const remove = (i: number) => update(tokens.filter((_, j) => j !== i));
+    const patch = (i: number, next: Token) => update(tokens.map((t, j) => j === i ? next : t));
 
     return (
         <div className="rounded-xl border border-border bg-background p-5">
-            <h3 className="mb-3 text-[14px] font-semibold text-heading">URL 정규식 설정</h3>
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">포함 토큰 (AND)</h3>
             <p className="mb-3 text-[12px] text-muted">
-                참여자가 입력한 URL 이 정규식과 매칭되면 통과. 예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">^https?://m\.search\.naver\.com/.+</code>
+                참여자 URL 에 아래 토큰들이 <strong>모두 포함</strong> 되면 통과.
+                literal = 고정 문자열 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">location</code>, <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">filter=transportation</code>),
+                field = 주문 필드값 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">pid</code>).
+            </p>
+            <div className="space-y-2">
+                {tokens.length === 0 && <p className="text-[12px] text-muted">토큰이 없습니다. 아래 버튼으로 추가하세요.</p>}
+                {tokens.map((t, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                        <select value={t.kind} onChange={(e) => {
+                            const k = e.target.value === "field" ? "field" : "literal";
+                            patch(i, k === "field" ? { kind: "field", key: "" } : { kind: "literal", value: "" });
+                        }} className="w-28 rounded-lg border border-border bg-background px-2 py-2 text-[13px] outline-none focus:border-primary">
+                            <option value="literal">literal</option>
+                            <option value="field">field</option>
+                        </select>
+                        {t.kind === "literal" ? (
+                            <input type="text" value={t.value} onChange={(e) => patch(i, { kind: "literal", value: e.target.value })}
+                                placeholder="예: location"
+                                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-mono outline-none focus:border-primary" />
+                        ) : (
+                            <input type="text" value={t.key} onChange={(e) => patch(i, { kind: "field", key: e.target.value })}
+                                placeholder="예: pid"
+                                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-mono outline-none focus:border-primary" />
+                        )}
+                        <button type="button" onClick={() => remove(i)} className="rounded-md border border-border px-2 py-2 text-[12px] text-error hover:bg-error/10">✕</button>
+                    </div>
+                ))}
+            </div>
+            <div className="mt-3 flex gap-2">
+                <button type="button" onClick={addLiteral} className="rounded-md border border-dashed border-border px-3 py-1.5 text-[12px] text-muted hover:border-primary hover:text-primary">+ literal 추가</button>
+                <button type="button" onClick={addField} className="rounded-md border border-dashed border-border px-3 py-1.5 text-[12px] text-muted hover:border-primary hover:text-primary">+ field 추가</button>
+            </div>
+            <label className="mt-4 flex items-center gap-2 text-[13px] text-foreground">
+                <input type="checkbox" checked={caseInsensitive} onChange={(e) => onChange({ caseInsensitive: e.target.checked })} className="accent-primary" />
+                대소문자 무시
+            </label>
+        </div>
+    );
+}
+
+function ImageUploadEditor({ config, onChange }: { config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void }) {
+    const endpoint = (typeof config.verifyEndpoint === "string" ? config.verifyEndpoint : "") || "";
+    const secret = (typeof config.hmacSecret === "string" ? config.hmacSecret : "") || "";
+    const timeout = typeof config.timeoutSec === "number" ? config.timeoutSec : 15;
+    const [showSecret, setShowSecret] = useState(false);
+    return (
+        <div className="rounded-xl border border-border bg-background p-5">
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">외부 검증 서버</h3>
+            <p className="mb-3 text-[12px] text-muted">
+                캡쳐 이미지를 POST 로 이 URL 에 전송하고, 서버는 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">{`{ ok: boolean, reason?: string }`}</code> 응답.
+                서버 URL 비워두면 수동 검수 대기(pending) 상태로만 저장.
             </p>
             <div className="space-y-3">
                 <div>
-                    <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">정규식 패턴</label>
-                    <input
-                        type="text"
-                        value={value.regex}
-                        onChange={(e) => onChange({ ...value, regex: e.target.value })}
-                        placeholder="^https?://naver\.com/.+"
-                        className={`w-full rounded-lg border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary ${regexValid ? "border-border" : "border-error"}`}
-                    />
-                    {!regexValid && <p className="mt-1 text-[12px] text-error">{regexError}</p>}
+                    <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">검증 서버 URL</label>
+                    <input type="url" value={endpoint}
+                        onChange={(e) => onChange({ verifyEndpoint: e.target.value || null })}
+                        placeholder="https://image-verify.example.com/check"
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] outline-none focus:border-primary" />
                 </div>
                 <div>
-                    <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">Flags</label>
-                    <input
-                        type="text"
-                        value={value.flags}
-                        onChange={(e) => onChange({ ...value, flags: e.target.value })}
-                        placeholder="i (대소문자 무시), g, m, s ..."
-                        maxLength={10}
-                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary"
-                    />
+                    <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">HMAC Secret (옵션)</label>
+                    <div className="flex gap-2">
+                        <input type={showSecret ? "text" : "password"} value={secret}
+                            onChange={(e) => onChange({ hmacSecret: e.target.value || null })}
+                            placeholder="외부 서버와 약속된 secret"
+                            className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary" />
+                        <button type="button" onClick={() => setShowSecret((v) => !v)}
+                            className="rounded-md border border-border px-3 py-2 text-[12px] hover:bg-background-secondary">
+                            {showSecret ? "숨기기" : "표시"}
+                        </button>
+                    </div>
+                    <p className="mt-1 text-[11px] text-muted">설정하면 요청에 X-HMAC-Signature 헤더 추가.</p>
+                </div>
+                <div>
+                    <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">Timeout (초)</label>
+                    <input type="number" min={1} max={60} value={timeout}
+                        onChange={(e) => onChange({ timeoutSec: Number(e.target.value) || 15 })}
+                        className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-[14px] tabular-nums outline-none focus:border-primary" />
                 </div>
             </div>
         </div>

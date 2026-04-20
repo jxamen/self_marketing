@@ -9,6 +9,13 @@ import { SlotEditor, type SlotDef } from "./SlotEditor";
 import { ThemeOverridePanel } from "./ThemeOverridePanel";
 import { VerificationTab, type VerificationState } from "./VerificationTab";
 
+function inputTypeForCode(code: string | null): "text" | "url" | "image" | null {
+    if (!code) return null;
+    if (code === "image_upload") return "image";
+    if (code === "url_contains_all") return "url";
+    return "text";
+}
+
 type EditorTab = "content" | "start-methods" | "verification";
 
 type Template = {
@@ -27,7 +34,7 @@ type Page = {
     missionType: "QUIZ" | "CAPTURE_VERIFY"; title: string;
     slotsJson: string; themeOverrideJson: string | null;
     startMethodRatios: string | null;
-    verificationType: string | null;
+    verificationRuleCode: string | null;
     verificationConfigJson: string | null;
     status: string; currentVersion: number;
     template?: Template | null; theme?: Theme | null;
@@ -83,7 +90,12 @@ export function MissionPageEditor({ pageId }: Props) {
                             setStartMethodRatios(p.startMethodRatios ? JSON.parse(p.startMethodRatios) as StartMethodRatio[] : []);
                         } catch { setStartMethodRatios([]); }
                         try {
-                            setVerification(p.verificationConfigJson ? JSON.parse(p.verificationConfigJson) as VerificationState : null);
+                            if (p.verificationRuleCode) {
+                                const cfg = p.verificationConfigJson ? JSON.parse(p.verificationConfigJson) : {};
+                                setVerification({ code: p.verificationRuleCode, config: cfg });
+                            } else {
+                                setVerification(null);
+                            }
                         } catch { setVerification(null); }
                     }
                 } else {
@@ -252,7 +264,7 @@ export function MissionPageEditor({ pageId }: Props) {
             )}
 
             {tab === "verification" && (
-                <VerificationTab value={verification} onChange={setVerification} missionType={missionType} />
+                <VerificationTab value={verification} onChange={setVerification} />
             )}
 
             {tab === "content" && (
@@ -335,7 +347,7 @@ export function MissionPageEditor({ pageId }: Props) {
                                     themeConfig={themeConfig}
                                     slots={slots}
                                     preview
-                                    verificationType={verification?.type ?? null}
+                                    verificationInputType={inputTypeForCode(verification?.code ?? null)}
                                 />
                             </div>
                         </div>

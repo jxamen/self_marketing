@@ -3,8 +3,7 @@ import { missionPages, missionPageThemes, missionPageTemplates } from "@/lib/db/
 import { mediaSources } from "@/lib/db/schema/media";
 import { orderMediaAllocations, orders, orderFieldValues, mediaParticipations } from "@/lib/db/schema/orders";
 import type { Database } from "@/lib/db";
-import type { VerificationConfig } from "@/lib/validators/mission-page.validator";
-import { verifySubmission, type VerifyInput, type VerifyResult } from "@/lib/utils/mission-verification";
+import { runVerification, type VerifyInput, type VerifyResult, type OrderVerificationData } from "./verification-rules";
 
 export class MissionLandingError extends Error {
     constructor(public code: string, message: string) {
@@ -23,7 +22,7 @@ export type LandingContext = {
         templateCode: string;
         slots: Record<string, unknown>;
         themeConfig: Record<string, unknown>;
-        verification: VerificationConfig | null;
+        verificationRuleCode: string | null;
     };
     allocation: {
         id: number;
@@ -32,10 +31,27 @@ export type LandingContext = {
 };
 
 /**
- * 참여자 랜딩 페이지용 읽기/제출 서비스.
- * - resolveContext: /m/[code]/[pageId] 진입 시 미디어 + 미션 페이지 + allocation 해석
- * - submit: 검증 + 참여 기록. 성공 시 participation row append.
+ * order_field_values 를 구조화된 OrderVerificationData 로 변환.
+ * 단일 필드 → fields, JSON 배열 문자열인 필드 → lists (파싱 시도, 실패 시 원본 fields 에만 저장).
  */
+function buildOrderVerificationData(rows: { fieldKey: string; fieldValue: string }[]): OrderVerificationData {
+    const fields: Record<string, string> = {};
+    const lists: Record<string, string[]> = {};
+    for (const r of rows) {
+        fields[r.fieldKey] = r.fieldValue;
+        const raw = r.fieldValue.trim();
+        if (raw.startsWith("[")) {
+            try {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    lists[r.fieldKey] = parsed.map(String);
+                }
+            } catch { /* ignore */ }
+        }
+    }
+    return { fields, lists };
+}
+
 export class MissionLandingService {
     constructor(private db: Database) {}
 
@@ -65,10 +81,7 @@ export class MissionLandingService {
         try { themeOverride = page.themeOverrideJson ? JSON.parse(page.themeOverrideJson) : {}; } catch { /* ignore */ }
         const themeConfig = { ...baseThemeConfig, ...themeOverride };
 
-        let verification: VerificationConfig | null = null;
-        try { verification = page.verificationConfigJson ? JSON.parse(page.verificationConfigJson) as VerificationConfig : null; } catch { verification = null; }
-
-        // allocation 선택적 검증: 주어졌다면 해당 매체 소속 + 활성 + 잔여 확인
+        // allocation 선택적 검증
         let allocationCtx: LandingContext["allocation"] = null;
         if (allocationId) {
             const alloc = await this.db.select({
@@ -103,18 +116,14 @@ export class MissionLandingService {
                 templateCode: page.templateCode,
                 slots,
                 themeConfig,
-                verification,
+                verificationRuleCode: page.verificationRuleCode ?? null,
             },
             allocation: allocationCtx,
         };
     }
 
     /**
-     * 참여자 제출 처리.
-     * 1) 컨텍스트 재검증 (allocation 필수)
-     * 2) verification_config 기반 자동 검증
-     * 3) 통과 시 mediaParticipations append + allocation.consumed++
-     * 4) image_match 는 pending 상태로 저장 (Phase 3 에서 이미지 서버가 후처리)
+     * 참여자 제출 처리 — verification-rules 레지스트리로 디스패치.
      */
     async submit(params: {
         mediaCode: string;
@@ -128,7 +137,7 @@ export class MissionLandingService {
         const ctx = await this.resolveContext(params.mediaCode, params.pageId, params.allocationId);
         if (!ctx.allocation) throw new MissionLandingError("ALLOCATION_REQUIRED", "allocation 파라미터가 필요합니다");
 
-        // 광고주가 주문 시 입력한 동적 필드값 → exact_text 검증의 정답 소스
+        // 주문 필드값 + 배열 필드 추출
         const fvRows = await this.db.select({
             fieldKey: orderFieldValues.fieldKey,
             fieldValue: orderFieldValues.fieldValue,
@@ -136,13 +145,22 @@ export class MissionLandingService {
             .from(orderFieldValues)
             .innerJoin(orderMediaAllocations, eq(orderFieldValues.orderId, orderMediaAllocations.orderId))
             .where(eq(orderMediaAllocations.id, ctx.allocation.id));
-        const fieldValueMap: Record<string, string> = {};
-        for (const r of fvRows) fieldValueMap[r.fieldKey] = r.fieldValue;
+        const orderData = buildOrderVerificationData(fvRows);
 
-        const verifyResult = verifySubmission(ctx.page.verification, params.input, { orderFieldValues: fieldValueMap });
+        // 미션 페이지의 verification config 재조회 (ctx 에서 code 만 있으므로)
+        const cfgRow = await this.db.select({
+            configJson: missionPages.verificationConfigJson,
+        }).from(missionPages).where(eq(missionPages.id, ctx.page.id)).get();
+
+        const verifyResult = await runVerification(
+            ctx.page.verificationRuleCode,
+            cfgRow?.configJson ?? null,
+            params.input,
+            orderData,
+        );
         if (!verifyResult.ok) return verifyResult;
 
-        // 중복 거래 차단 (externalTransactionId 가 있을 때만)
+        // 중복 거래 차단
         if (params.externalTransactionId) {
             const dupe = await this.db.select({ id: mediaParticipations.id })
                 .from(mediaParticipations)
@@ -151,12 +169,9 @@ export class MissionLandingService {
                     eq(mediaParticipations.externalTransactionId, params.externalTransactionId),
                 )!)
                 .get();
-            if (dupe) {
-                return { ok: false, reason: "이미 처리된 거래입니다" };
-            }
+            if (dupe) return { ok: false, reason: "이미 처리된 거래입니다" };
         }
 
-        // unit_cost 조회 — allocation 기준
         const allocRow = await this.db.select({
             id: orderMediaAllocations.id,
             orderId: orderMediaAllocations.orderId,
@@ -180,11 +195,10 @@ export class MissionLandingService {
             unitCost: allocRow.unitCost,
             status,
             ipAddress: params.ipAddress,
-            rawPayload: JSON.stringify({ pageId: ctx.page.id, input: { hasAnswer: !!params.input.answer, hasImage: !!params.input.imageUploaded } }),
+            rawPayload: JSON.stringify({ pageId: ctx.page.id, rule: ctx.page.verificationRuleCode }),
             createdAt: now,
         }).returning();
 
-        // confirmed 인 경우만 allocation consumed 증가
         if (status === "confirmed") {
             const newConsumed = allocRow.consumedQuantity + 1;
             const exhausted = newConsumed >= allocRow.allocatedQuantity;

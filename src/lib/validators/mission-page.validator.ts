@@ -4,34 +4,15 @@ const MISSION_TYPES = ["QUIZ", "CAPTURE_VERIFY"] as const;
 const STATUSES = ["draft", "published", "archived"] as const;
 
 // ─── 참여자 입력 검증 설정 ───
+// 상세 규칙별 config 스키마는 verification-rules/{code}.ts 에서 자체 관리.
+// 여기서는 라우트 수준에서 "code + config(자유 JSON)" 만 검증.
 
-const exactTextConfigSchema = z.object({
-    type: z.literal("exact_text"),
-    /** 주문 field_key (order_field_values) 에서 정답을 읽어옴. 예: place_name, search_keyword */
-    sourceField: z.string().min(1).max(100),
-    caseInsensitive: z.boolean().default(true),
-    trim: z.boolean().default(true),
-});
+export const verificationSchema = z.object({
+    code: z.string().min(1).max(50),
+    config: z.record(z.string(), z.unknown()).default({}),
+}).nullable().optional();
 
-const imageMatchConfigSchema = z.object({
-    type: z.literal("image_match"),
-    referenceImageUrl: z.string().url().max(500).nullable().optional(),
-    threshold: z.number().min(0).max(1).default(0.8),
-});
-
-const urlPatternConfigSchema = z.object({
-    type: z.literal("url_pattern"),
-    regex: z.string().min(1).max(500),
-    flags: z.string().max(10).optional(),
-});
-
-export const verificationConfigSchema = z.discriminatedUnion("type", [
-    exactTextConfigSchema,
-    imageMatchConfigSchema,
-    urlPatternConfigSchema,
-]).nullable().optional();
-
-export type VerificationConfig = NonNullable<z.infer<typeof verificationConfigSchema>>;
+export type VerificationInput = NonNullable<z.infer<typeof verificationSchema>>;
 
 const startMethodRatioSchema = z.object({
     methodCode: z.string().min(1).max(100),
@@ -65,7 +46,7 @@ export const createMissionPageSchema = z.object({
     slots: z.record(z.string(), z.unknown()).default({}),
     themeOverride: z.record(z.string(), z.unknown()).nullable().optional(),
     startMethodRatios: startMethodRatiosSchema,
-    verification: verificationConfigSchema,
+    verification: verificationSchema,
 });
 
 export const updateMissionPageSchema = z.object({
@@ -75,7 +56,7 @@ export const updateMissionPageSchema = z.object({
     slots: z.record(z.string(), z.unknown()).optional(),
     themeOverride: z.record(z.string(), z.unknown()).nullable().optional(),
     startMethodRatios: startMethodRatiosSchema,
-    verification: verificationConfigSchema,
+    verification: verificationSchema,
 });
 
 export const publishMissionPageSchema = z.object({

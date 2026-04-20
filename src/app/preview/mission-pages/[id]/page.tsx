@@ -11,10 +11,17 @@ type Page = {
     missionType: "QUIZ" | "CAPTURE_VERIFY"; title: string;
     slotsJson: string; themeOverrideJson: string | null;
     startMethodRatios: string | null;
-    verificationType: "exact_text" | "image_match" | "url_pattern" | null;
+    verificationRuleCode: string | null;
     status: string; currentVersion: number;
     theme?: { configJson: string | null } | null;
 };
+
+function inputTypeForCode(code: string | null): "text" | "url" | "image" | null {
+    if (!code) return null;
+    if (code === "image_upload") return "image";
+    if (code === "url_contains_all") return "url";
+    return "text";
+}
 
 type Product = { id: number; title: string; startMethodRatios: string | null };
 
@@ -92,7 +99,7 @@ export default function MissionPagePreview() {
                         startRatios={startRatios}
                         sampleKeyword="맛집"
                         productName={product?.title}
-                        verificationType={page.verificationType}
+                        verificationInputType={inputTypeForCode(page.verificationRuleCode)}
                     />
                 </div>
                 <p className="mt-4 text-center text-[11px] text-neutral-500">

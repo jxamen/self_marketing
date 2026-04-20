@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, like, count } from "drizzle-orm";
 import { missionPages, missionPageTemplates, missionPageThemes, missionPageVersions } from "@/lib/db/schema/mission-pages";
 import type { Database } from "@/lib/db";
-import type { VerificationConfig } from "@/lib/validators/mission-page.validator";
+import type { VerificationInput } from "@/lib/validators/mission-page.validator";
 
 export type StartMethodRatio = {
     methodCode: string;
@@ -17,7 +17,7 @@ type CreateInput = {
     slots?: Record<string, unknown>;
     themeOverride?: Record<string, unknown> | null;
     startMethodRatios?: StartMethodRatio[] | null;
-    verification?: VerificationConfig | null;
+    verification?: VerificationInput | null;
 };
 
 type UpdateInput = {
@@ -27,7 +27,7 @@ type UpdateInput = {
     slots?: Record<string, unknown>;
     themeOverride?: Record<string, unknown> | null;
     startMethodRatios?: StartMethodRatio[] | null;
-    verification?: VerificationConfig | null;
+    verification?: VerificationInput | null;
 };
 
 type ListQuery = {
@@ -111,8 +111,8 @@ export class MissionPageService {
             themeOverrideJson: input.themeOverride ? JSON.stringify(input.themeOverride) : null,
             startMethodRatios: input.startMethodRatios && input.startMethodRatios.length > 0
                 ? JSON.stringify(input.startMethodRatios) : null,
-            verificationType: input.verification?.type ?? null,
-            verificationConfigJson: input.verification ? JSON.stringify(input.verification) : null,
+            verificationRuleCode: input.verification?.code ?? null,
+            verificationConfigJson: input.verification ? JSON.stringify(input.verification.config ?? {}) : null,
             createdBy: createdBy ?? null,
         }).returning();
         return result[0];
@@ -141,8 +141,8 @@ export class MissionPageService {
                 ? JSON.stringify(input.startMethodRatios) : null;
         }
         if (input.verification !== undefined) {
-            patch.verificationType = input.verification?.type ?? null;
-            patch.verificationConfigJson = input.verification ? JSON.stringify(input.verification) : null;
+            patch.verificationRuleCode = input.verification?.code ?? null;
+            patch.verificationConfigJson = input.verification ? JSON.stringify(input.verification.config ?? {}) : null;
         }
         if (updatedBy) patch.updatedBy = updatedBy;
 

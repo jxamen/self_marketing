@@ -14,10 +14,17 @@ type Context = {
         templateCode: string;
         slots: Record<string, unknown>;
         themeConfig: Record<string, unknown>;
-        verification: { type: "exact_text" | "image_match" | "url_pattern" } | null;
+        verificationRuleCode: string | null;
     };
     allocation: { id: number; remainingQuantity: number } | null;
 };
+
+function inputTypeForRule(code: string | null): "text" | "url" | "image" | null {
+    if (!code) return null;
+    if (code === "image_upload") return "image";
+    if (code === "url_contains_all") return "url";
+    return "text";
+}
 
 export default function LandingPage() {
     const params = useParams<{ code: string; pageId: string }>();
@@ -51,17 +58,31 @@ export default function LandingPage() {
             return { ok: false, message: "할당 정보가 없어 제출할 수 없습니다" };
         }
         try {
-            const res = await fetch(`/api/v1/m/${encodeURIComponent(code)}/${encodeURIComponent(pageId)}/submit`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    allocationId: ctx.allocation.id,
-                    externalUserKey: externalUserKey || null,
-                    externalTransactionId: externalTransactionId || null,
-                    answer: input.answer,
-                    imageUploaded: !!input.file,
-                }),
-            });
+            // 이미지가 있으면 multipart, 아니면 JSON
+            let res: Response;
+            if (input.file) {
+                const form = new FormData();
+                form.set("allocationId", String(ctx.allocation.id));
+                if (externalUserKey) form.set("externalUserKey", externalUserKey);
+                if (externalTransactionId) form.set("externalTransactionId", externalTransactionId);
+                if (input.answer) form.set("answer", input.answer);
+                form.set("image", input.file);
+                res = await fetch(`/api/v1/m/${encodeURIComponent(code)}/${encodeURIComponent(pageId)}/submit`, {
+                    method: "POST",
+                    body: form,
+                });
+            } else {
+                res = await fetch(`/api/v1/m/${encodeURIComponent(code)}/${encodeURIComponent(pageId)}/submit`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        allocationId: ctx.allocation.id,
+                        externalUserKey: externalUserKey || null,
+                        externalTransactionId: externalTransactionId || null,
+                        answer: input.answer,
+                    }),
+                });
+            }
             const json = await res.json() as { data?: { ok: boolean; pending?: boolean; reason?: string }; error?: { message: string } };
             if (!res.ok) {
                 return { ok: false, message: json.error?.message ?? "제출 실패" };
@@ -98,7 +119,7 @@ export default function LandingPage() {
                 slots={ctx.page.slots}
                 preview={false}
                 onSubmit={handleSubmit}
-                verificationType={ctx.page.verification?.type ?? null}
+                verificationInputType={inputTypeForRule(ctx.page.verificationRuleCode)}
             />
         </div>
     );

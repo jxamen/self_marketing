@@ -17,13 +17,17 @@ export const MISSION_TYPES = ["QUIZ", "CAPTURE_VERIFY"] as const;
 export type MissionType = (typeof MISSION_TYPES)[number];
 
 /**
- * 참여자 입력 검증 타입.
- *  - exact_text: 정답 문자열 매칭 (대소문자·공백 옵션). config: { answers: string[], caseInsensitive?: boolean, trim?: boolean }
- *  - image_match: 업로드 이미지와 참조 이미지 유사도 비교 (Phase 3 이미지 서버 연동 전까지는 수동 검수). config: { referenceImageUrl?: string, threshold?: number }
- *  - url_pattern: 입력 URL 의 정규식 매칭. config: { regex: string, flags?: string }
+ * 참여자 입력 검증 규칙 (카탈로그 기반, 확장 가능).
+ * 각 규칙은 src/lib/services/mission-pages/verification-rules/ 에 모듈로 존재.
+ * 신규 규칙 추가 시 해당 디렉토리에 파일 드롭 + registry 에 등록.
  */
-export const VERIFICATION_TYPES = ["exact_text", "image_match", "url_pattern"] as const;
-export type VerificationType = (typeof VERIFICATION_TYPES)[number];
+export const VERIFICATION_RULE_CODES = [
+    "field_exact",         // 주문 필드값과 완전 일치 (예: place_tel, place_addr)
+    "field_list_contains", // 주문 필드(JSON 배열) 중 하나에 substring 매칭 (예: parking_lots, nearby_places)
+    "url_contains_all",    // URL 에 지정 토큰들 모두 포함 (field 값 + literal 혼합)
+    "image_upload",        // 외부 검증 서버로 이미지 POST, 응답으로 확정/거부
+] as const;
+export type VerificationRuleCode = (typeof VERIFICATION_RULE_CODES)[number];
 
 /** 미션 타입 × 템플릿 정의 (슬롯 스키마 보유) */
 export const missionPageTemplates = sqliteTable("mission_page_templates", {
@@ -84,8 +88,9 @@ export const missionPages = sqliteTable("mission_pages", {
     // 미션 시작 방식 가중치 + fallback URL 오버라이드 (JSON)
     // [{methodCode, weight, fallbackUrl?}]
     startMethodRatios: text("start_method_ratios"),
-    // 참여자 입력 검증 — 타입 + 타입별 config (JSON)
-    verificationType: text("verification_type"),
+    // 참여자 입력 검증 — 규칙 code + 규칙별 config (JSON). verification-rules/ 모듈이 해석.
+    // (구 verification_type 컬럼은 마이그레이션 0035 로 추가됐으나 미사용 — 0036 에서 verification_rule_code 로 대체)
+    verificationRuleCode: text("verification_rule_code"),
     verificationConfigJson: text("verification_config_json"),
     status: text("status").notNull().default("draft"),
     currentVersion: integer("current_version").notNull().default(0),
