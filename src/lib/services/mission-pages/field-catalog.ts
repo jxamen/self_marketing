@@ -41,6 +41,9 @@ export const PLACE_COLLECTION_FIELDS: CatalogField[] = [
     // ─── 주차장 (리스트) ───
     { key: "parking_lots", label: "주차장 목록", kind: "list", description: "플레이스 주변 주차장 이름 배열 (placeDetail.parkingLots 수집)" },
 
+    // ─── 메뉴 (리스트) ───
+    { key: "menu_names", label: "메뉴명 목록", kind: "list", description: "플레이스 메뉴 이름 배열 (메뉴 탭 수집)" },
+
     // ─── 주변 명소 퀴즈 정답 — 카테고리별 리스트 (수집 순서와 참여자 시점 순서가 달라 5개 중 하나라도 맞으면 통과) ───
     { key: "nearby_hobby", label: "주변 취미/맛집 목록", kind: "list", description: "반경 50m 취미·맛집 5개. field_list_contains 로 '5개 중 하나 매칭' 검증" },
     { key: "nearby_cafe", label: "주변 카페 목록", kind: "list", description: "반경 90m 카페 5개 (tag=90002)" },
