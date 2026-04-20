@@ -31,15 +31,10 @@ export type CatalogField = {
  */
 
 export const PLACE_COLLECTION_FIELDS: CatalogField[] = [
-    // ─── 플레이스 기본 정보 (네이버 플레이스 수집) ───
-    { key: "pid", label: "플레이스 ID", kind: "scalar", description: "네이버 플레이스 고유 ID. URL 검증에 자주 사용" },
-    { key: "place_name", label: "플레이스명", kind: "scalar", description: "상호/업체명" },
-    { key: "place_tel", label: "전화번호", kind: "scalar", description: "업체 전화번호" },
-    { key: "place_addr", label: "주소 (한 줄)", kind: "scalar", description: "도로명/지번 주소 풀 텍스트" },
-    { key: "place_addr_road", label: "도로명 주소", kind: "scalar" },
-    { key: "place_addr_jibun", label: "지번 주소", kind: "scalar" },
+    // 플레이스명/pid/전화번호/주소 등은 페이지 공개 정보라 미션 참여 없이 확인 가능 → 검증 대상 제외.
+    // (url_contains_all 에서 토큰으로 필요해지면 별도 필드 추가 예정)
 
-    // ─── 경로/거리 (네이버 길찾기 수집) ───
+    // ─── 경로/거리 (네이버 길찾기 실행 후 수집) ───
     { key: "quick_path_distance", label: "도보 걸음 수 (빠른 경로)", kind: "scalar", description: "네이버 길찾기의 도보 걸음 수" },
     { key: "walking_time_min", label: "도보 소요 시간(분)", kind: "scalar" },
 
