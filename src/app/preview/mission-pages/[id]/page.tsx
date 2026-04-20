@@ -11,6 +11,7 @@ type Page = {
     missionType: "QUIZ" | "CAPTURE_VERIFY"; title: string;
     slotsJson: string; themeOverrideJson: string | null;
     startMethodRatios: string | null;
+    verificationType: "exact_text" | "image_match" | "url_pattern" | null;
     status: string; currentVersion: number;
     theme?: { configJson: string | null } | null;
 };
@@ -91,6 +92,7 @@ export default function MissionPagePreview() {
                         startRatios={startRatios}
                         sampleKeyword="맛집"
                         productName={product?.title}
+                        verificationType={page.verificationType}
                     />
                 </div>
                 <p className="mt-4 text-center text-[11px] text-neutral-500">

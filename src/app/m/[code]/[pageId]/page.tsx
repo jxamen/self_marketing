@@ -14,7 +14,7 @@ type Context = {
         templateCode: string;
         slots: Record<string, unknown>;
         themeConfig: Record<string, unknown>;
-        verification: unknown;
+        verification: { type: "exact_text" | "image_match" | "url_pattern" } | null;
     };
     allocation: { id: number; remainingQuantity: number } | null;
 };
@@ -98,6 +98,7 @@ export default function LandingPage() {
                 slots={ctx.page.slots}
                 preview={false}
                 onSubmit={handleSubmit}
+                verificationType={ctx.page.verification?.type ?? null}
             />
         </div>
     );

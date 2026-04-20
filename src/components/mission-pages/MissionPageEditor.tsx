@@ -335,6 +335,7 @@ export function MissionPageEditor({ pageId }: Props) {
                                     themeConfig={themeConfig}
                                     slots={slots}
                                     preview
+                                    verificationType={verification?.type ?? null}
                                 />
                             </div>
                         </div>
