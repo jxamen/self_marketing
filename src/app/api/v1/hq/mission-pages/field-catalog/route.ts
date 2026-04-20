@@ -7,7 +7,6 @@ import { ok, errors } from "@/lib/utils/response";
 /**
  * GET /api/v1/hq/mission-pages/field-catalog
  * 미션 검증 규칙에서 참조 가능한 주문 수집 필드 목록.
- * VerificationTab 의 필드 드롭다운에서 소비.
  */
 export async function GET(req: NextRequest) {
     try {

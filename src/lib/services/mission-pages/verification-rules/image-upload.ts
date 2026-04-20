@@ -2,6 +2,13 @@ import { z } from "zod";
 import { hmacSha256 } from "@/lib/utils/crypto";
 import type { VerificationRule } from "./types";
 
+const extraFieldSchema = z.object({
+    /** 폼 필드 이름 (어드민 용, 서버 전송 form field key) */
+    name: z.string().min(1).max(50),
+    /** 폼 필드 값 (서버에서 이 값으로 무엇을 탐지할지 식별) */
+    value: z.string().max(200),
+});
+
 const configSchema = z.object({
     /** 이미지 검증 외부 서버 endpoint. 미설정 시 즉시 pending 저장 (수동 검수). */
     verifyEndpoint: z.string().url().max(500).nullable().optional(),
@@ -9,6 +16,12 @@ const configSchema = z.object({
     hmacSecret: z.string().max(500).nullable().optional(),
     /** timeout 초 (기본 15s) */
     timeoutSec: z.number().int().min(1).max(60).default(15),
+    /**
+     * 외부 서버로 보낼 추가 form 필드들 (name → value 맵).
+     * 예: [{name:"target", value:"place_heart"}, {name:"context", value:"save_verified"}]
+     * 어드민이 자유롭게 추가/삭제. 서버는 이 값들을 받아 탐지 로직 분기.
+     */
+    extraFields: z.array(extraFieldSchema).max(20).default([]),
 });
 
 type Config = z.infer<typeof configSchema>;
@@ -39,6 +52,9 @@ export const imageUploadRule: VerificationRule<Config> = {
 
         const fd = new FormData();
         fd.append("image", input.file);
+        for (const ef of config.extraFields ?? []) {
+            fd.append(ef.name, ef.value);
+        }
 
         const headers: Record<string, string> = {};
         if (config.hmacSecret) {

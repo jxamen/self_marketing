@@ -51,7 +51,7 @@ const RULE_CATALOG = [
         code: "image_upload",
         label: "이미지 업로드 검증",
         description: "캡쳐 이미지를 외부 검증 서버로 전송해 즉시 판정. 서버 URL 미설정 시 수동 검수 대기",
-        default: () => ({ verifyEndpoint: null, hmacSecret: null, timeoutSec: 15 }),
+        default: () => ({ verifyEndpoint: null, hmacSecret: null, timeoutSec: 15, extraFields: [] }),
     },
 ] as const;
 
@@ -302,18 +302,33 @@ function UrlContainsAllEditor({ config, onChange, fields }: {
     );
 }
 
-function ImageUploadEditor({ config, onChange }: { config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void }) {
+type ExtraField = { name: string; value: string };
+
+function ImageUploadEditor({ config, onChange }: {
+    config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void;
+}) {
     const endpoint = (typeof config.verifyEndpoint === "string" ? config.verifyEndpoint : "") || "";
     const secret = (typeof config.hmacSecret === "string" ? config.hmacSecret : "") || "";
     const timeout = typeof config.timeoutSec === "number" ? config.timeoutSec : 15;
+    const extraFields = (Array.isArray(config.extraFields) ? config.extraFields : []) as ExtraField[];
     const [showSecret, setShowSecret] = useState(false);
+
+    const updateExtra = (next: ExtraField[]) => onChange({ extraFields: next });
+    const addRow = () => updateExtra([...extraFields, { name: "", value: "" }]);
+    const removeRow = (i: number) => updateExtra(extraFields.filter((_, j) => j !== i));
+    const patchRow = (i: number, patch: Partial<ExtraField>) =>
+        updateExtra(extraFields.map((ef, j) => j === i ? { ...ef, ...patch } : ef));
+
     return (
         <div className="rounded-xl border border-border bg-background p-5">
-            <h3 className="mb-3 text-[14px] font-semibold text-heading">외부 검증 서버</h3>
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">외부 검증 서버 설정</h3>
             <p className="mb-3 text-[12px] text-muted">
-                캡쳐 이미지를 POST 로 이 URL 에 전송하고, 서버는 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">{`{ ok: boolean, reason?: string }`}</code> 응답.
-                서버 URL 비워두면 수동 검수 대기(pending) 상태로만 저장.
+                참여자가 업로드한 이미지를 서버로 POST (<code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">multipart/form-data</code>:
+                <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">image</code> 파일 + 아래 추가 필드들).
+                서버 응답 <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">{`{ ok: boolean, reason?: string }`}</code>.
+                서버 URL 비워두면 수동 검수 대기(pending) 저장.
             </p>
+
             <div className="space-y-3">
                 <div>
                     <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">검증 서버 URL</label>
@@ -322,6 +337,43 @@ function ImageUploadEditor({ config, onChange }: { config: Record<string, unknow
                         placeholder="https://image-verify.example.com/check"
                         className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] outline-none focus:border-primary" />
                 </div>
+
+                <div>
+                    <div className="mb-2 flex items-center justify-between">
+                        <label className="text-[12px] font-medium text-foreground-secondary">추가 form 필드 (name → value)</label>
+                        <button type="button" onClick={addRow}
+                            className="rounded-md border border-dashed border-border px-2.5 py-1 text-[11.5px] text-muted hover:border-primary hover:text-primary">
+                            + 필드 추가
+                        </button>
+                    </div>
+                    <p className="mb-2 text-[11px] text-muted">
+                        서버가 이미지에서 무엇을 탐지할지 식별하는 필드들. 예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[10px]">target=place_heart</code>, <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[10px]">target=green_star</code>.
+                        서버는 이 name/value 쌍으로 처리 로직 분기.
+                    </p>
+                    {extraFields.length === 0 ? (
+                        <p className="rounded-md border border-dashed border-border px-3 py-3 text-center text-[12px] text-muted">
+                            추가된 필드 없음
+                        </p>
+                    ) : (
+                        <div className="space-y-2">
+                            {extraFields.map((ef, i) => (
+                                <div key={i} className="flex items-center gap-2">
+                                    <input type="text" value={ef.name}
+                                        onChange={(e) => patchRow(i, { name: e.target.value })}
+                                        placeholder="필드명 (form key)"
+                                        className="w-40 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-mono outline-none focus:border-primary" />
+                                    <input type="text" value={ef.value}
+                                        onChange={(e) => patchRow(i, { value: e.target.value })}
+                                        placeholder="값"
+                                        className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-mono outline-none focus:border-primary" />
+                                    <button type="button" onClick={() => removeRow(i)}
+                                        className="rounded-md border border-border px-2 py-2 text-[12px] text-error hover:bg-error/10">✕</button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
                 <div>
                     <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">HMAC Secret (옵션)</label>
                     <div className="flex gap-2">
@@ -336,6 +388,7 @@ function ImageUploadEditor({ config, onChange }: { config: Record<string, unknow
                     </div>
                     <p className="mt-1 text-[11px] text-muted">설정하면 요청에 X-HMAC-Signature 헤더 추가.</p>
                 </div>
+
                 <div>
                     <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">Timeout (초)</label>
                     <input type="number" min={1} max={60} value={timeout}
