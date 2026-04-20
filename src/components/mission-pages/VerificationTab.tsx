@@ -7,12 +7,20 @@
  *  2) client: 이 파일의 EDITORS 맵에 <code> → React 컴포넌트 등록
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/utils/api-client";
 
 export type VerificationState = {
     code: string;
     config: Record<string, unknown>;
 } | null;
+
+type CatalogField = {
+    key: string;
+    label: string;
+    kind: "scalar" | "list";
+    description?: string;
+};
 
 type Props = {
     value: VerificationState;
@@ -52,6 +60,20 @@ type RuleCode = (typeof RULE_CATALOG)[number]["code"];
 export function VerificationTab({ value, onChange }: Props) {
     const currentCode = value?.code ?? null;
     const currentConfig = value?.config ?? {};
+    const [catalog, setCatalog] = useState<CatalogField[]>([]);
+
+    useEffect(() => {
+        (async () => {
+            try {
+                const res = await apiFetch("/api/v1/hq/mission-pages/field-catalog");
+                const json = await res.json() as { data?: { fields: CatalogField[] } };
+                setCatalog(json.data?.fields ?? []);
+            } catch { /* ignore — falls back to empty list */ }
+        })();
+    }, []);
+
+    const scalarFields = catalog.filter((f) => f.kind === "scalar");
+    const listFields = catalog.filter((f) => f.kind === "list");
 
     const selectRule = (code: RuleCode | null) => {
         if (code === null) { onChange(null); return; }
@@ -96,27 +118,53 @@ export function VerificationTab({ value, onChange }: Props) {
                 </div>
             </div>
 
-            {currentCode === "field_exact" && <FieldExactEditor config={currentConfig} onChange={updateConfig} />}
-            {currentCode === "field_list_contains" && <FieldListContainsEditor config={currentConfig} onChange={updateConfig} />}
-            {currentCode === "url_contains_all" && <UrlContainsAllEditor config={currentConfig} onChange={updateConfig} />}
+            {currentCode === "field_exact" && <FieldExactEditor config={currentConfig} onChange={updateConfig} fields={scalarFields} />}
+            {currentCode === "field_list_contains" && <FieldListContainsEditor config={currentConfig} onChange={updateConfig} fields={listFields} />}
+            {currentCode === "url_contains_all" && <UrlContainsAllEditor config={currentConfig} onChange={updateConfig} fields={scalarFields} />}
             {currentCode === "image_upload" && <ImageUploadEditor config={currentConfig} onChange={updateConfig} />}
         </div>
     );
 }
 
+// ─── 공용 필드 선택 UI ───
+
+function FieldSelector({
+    value, onChange, fields, placeholder,
+}: {
+    value: string; onChange: (v: string) => void; fields: CatalogField[]; placeholder?: string;
+}) {
+    const selected = fields.find((f) => f.key === value);
+    return (
+        <>
+            <select value={value} onChange={(e) => onChange(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] outline-none focus:border-primary">
+                <option value="">{placeholder ?? "-- 필드를 선택하세요 --"}</option>
+                {fields.map((f) => (
+                    <option key={f.key} value={f.key}>
+                        {f.label} ({f.key})
+                    </option>
+                ))}
+            </select>
+            {selected?.description && (
+                <p className="mt-1 text-[11.5px] text-muted">{selected.description}</p>
+            )}
+        </>
+    );
+}
+
 // ─── 규칙별 편집기 ───
 
-function FieldExactEditor({ config, onChange }: { config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void }) {
+function FieldExactEditor({ config, onChange, fields }: {
+    config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void; fields: CatalogField[];
+}) {
     const fieldKey = String(config.fieldKey ?? "");
     const caseInsensitive = !!config.caseInsensitive;
     const trim = config.trim !== false;
     return (
         <div className="rounded-xl border border-border bg-background p-5">
-            <h3 className="mb-3 text-[14px] font-semibold text-heading">필드 키</h3>
-            <p className="mb-3 text-[12px] text-muted">주문 수집 필드명 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">place_tel</code>, <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">place_addr</code>)</p>
-            <input type="text" value={fieldKey} onChange={(e) => onChange({ fieldKey: e.target.value })}
-                placeholder="place_tel"
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary" />
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">정답 소스 필드</h3>
+            <p className="mb-3 text-[12px] text-muted">주문 시점에 자동 수집된 단일 값 필드 중 하나 선택.</p>
+            <FieldSelector value={fieldKey} onChange={(v) => onChange({ fieldKey: v })} fields={fields} />
             <div className="mt-4 flex flex-wrap gap-4">
                 <label className="flex items-center gap-2 text-[13px] text-foreground">
                     <input type="checkbox" checked={caseInsensitive} onChange={(e) => onChange({ caseInsensitive: e.target.checked })} className="accent-primary" />
@@ -131,20 +179,20 @@ function FieldExactEditor({ config, onChange }: { config: Record<string, unknown
     );
 }
 
-function FieldListContainsEditor({ config, onChange }: { config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void }) {
+function FieldListContainsEditor({ config, onChange, fields }: {
+    config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void; fields: CatalogField[];
+}) {
     const fieldKey = String(config.fieldKey ?? "");
     const matchMode = config.matchMode === "exact" ? "exact" : "substring";
     const caseInsensitive = config.caseInsensitive !== false;
     const trim = config.trim !== false;
     return (
         <div className="rounded-xl border border-border bg-background p-5">
-            <h3 className="mb-3 text-[14px] font-semibold text-heading">리스트 필드 키</h3>
+            <h3 className="mb-3 text-[14px] font-semibold text-heading">리스트 필드 선택</h3>
             <p className="mb-3 text-[12px] text-muted">
-                리스트(JSON 배열) 로 저장된 주문 필드 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">parking_lots</code>, <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">nearby_places</code>). 참여자 입력이 리스트 항목 중 하나와 매칭되면 통과.
+                주문에 수집되는 리스트형 필드를 선택. 참여자 입력이 리스트 항목 중 하나와 매칭되면 통과.
             </p>
-            <input type="text" value={fieldKey} onChange={(e) => onChange({ fieldKey: e.target.value })}
-                placeholder="parking_lots"
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px] font-mono outline-none focus:border-primary" />
+            <FieldSelector value={fieldKey} onChange={(v) => onChange({ fieldKey: v })} fields={fields} />
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                     <label className="mb-1 block text-[12px] font-medium text-foreground-secondary">매칭 방식</label>
@@ -171,7 +219,9 @@ function FieldListContainsEditor({ config, onChange }: { config: Record<string, 
 
 type Token = { kind: "literal"; value: string } | { kind: "field"; key: string };
 
-function UrlContainsAllEditor({ config, onChange }: { config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void }) {
+function UrlContainsAllEditor({ config, onChange, fields }: {
+    config: Record<string, unknown>; onChange: (patch: Record<string, unknown>) => void; fields: CatalogField[];
+}) {
     const tokens = (Array.isArray(config.tokens) ? config.tokens : []) as Token[];
     const caseInsensitive = config.caseInsensitive !== false;
 
@@ -185,9 +235,9 @@ function UrlContainsAllEditor({ config, onChange }: { config: Record<string, unk
         <div className="rounded-xl border border-border bg-background p-5">
             <h3 className="mb-3 text-[14px] font-semibold text-heading">포함 토큰 (AND)</h3>
             <p className="mb-3 text-[12px] text-muted">
-                참여자 URL 에 아래 토큰들이 <strong>모두 포함</strong> 되면 통과.
-                literal = 고정 문자열 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">location</code>, <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">filter=transportation</code>),
-                field = 주문 필드값 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">pid</code>).
+                참여자 URL 에 아래 토큰들이 <strong>모두 포함</strong> 되면 통과.<br />
+                <strong>literal</strong>: 고정 문자열 (예: <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">location</code>, <code className="rounded bg-background-secondary px-1 py-0.5 font-mono text-[11px]">filter=transportation</code>)<br />
+                <strong>field</strong>: 주문 수집 필드값에서 드롭다운 선택
             </p>
             <div className="space-y-2">
                 {tokens.length === 0 && <p className="text-[12px] text-muted">토큰이 없습니다. 아래 버튼으로 추가하세요.</p>}
@@ -205,9 +255,13 @@ function UrlContainsAllEditor({ config, onChange }: { config: Record<string, unk
                                 placeholder="예: location"
                                 className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-mono outline-none focus:border-primary" />
                         ) : (
-                            <input type="text" value={t.key} onChange={(e) => patch(i, { kind: "field", key: e.target.value })}
-                                placeholder="예: pid"
-                                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[13px] font-mono outline-none focus:border-primary" />
+                            <select value={t.key} onChange={(e) => patch(i, { kind: "field", key: e.target.value })}
+                                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[13px] outline-none focus:border-primary">
+                                <option value="">-- 필드 선택 --</option>
+                                {fields.map((f) => (
+                                    <option key={f.key} value={f.key}>{f.label} ({f.key})</option>
+                                ))}
+                            </select>
                         )}
                         <button type="button" onClick={() => remove(i)} className="rounded-md border border-border px-2 py-2 text-[12px] text-error hover:bg-error/10">✕</button>
                     </div>
